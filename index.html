@@ -2729,13 +2729,17 @@
                 const isSelected = selectedTask && selectedTask.id === t.id;
                 const isDone = t.status === '완료';
                 const dday = !isDone ? formatDdayLabel(t.dueDate) : '';
+                const memoText = (t.memo || '').trim();
                 return `
                   <div onclick="selectWorkTask('${escJs(t.id)}')"
                     class="px-3 py-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${isSelected ? 'bg-[#EEF3FA] border-[#1E2D5A]/50' : 'bg-white border-[#E5E0D5] hover:bg-[#FAF9F5]'}">
                     <div class="flex items-center gap-2 min-w-0 flex-1">
                       <input type="checkbox" ${isDone ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleWorkTaskDone('${escJs(t.id)}')" class="w-4 h-4 accent-[#1E2D5A] cursor-pointer shrink-0" />
                       <span class="text-[10.5px] font-bold px-2 py-0.5 rounded shrink-0 ${getCategoryBadgeClass(workCats, t.category)}">${esc(t.category)}</span>
-                      <span class="text-xs font-semibold truncate ${isDone ? 'line-through text-[#99948B]' : 'text-[#2C2B28]'}">${esc(t.title)}</span>
+                      <div class="min-w-0 flex-1">
+                        <div class="text-xs font-semibold truncate ${isDone ? 'line-through text-[#99948B]' : 'text-[#2C2B28]'}">${esc(t.title)}</div>
+                        <div data-work-memo-preview="${esc(t.id)}" class="text-[10.5px] text-[#8C867C] truncate leading-tight mt-0.5 ${isDone ? 'opacity-65' : ''} ${memoText ? '' : 'hidden'}">${esc(memoText)}</div>
+                      </div>
                     </div>
                     <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                       ${dday ? `<span class="text-[10.5px] font-bold ${dday === 'D-Day' || dday.startsWith('D+') ? 'text-[#C85A53]' : 'text-[#6B6760]'}">${dday}</span>` : ''}
@@ -2777,9 +2781,10 @@
       }
 
       const right = `
-        <div class="min-h-[540px] lg:min-h-0 lg:h-full flex flex-col space-y-2.5 lg:overflow-hidden">
+        <div class="min-h-[520px] lg:min-h-0 lg:h-full flex flex-col space-y-2.5 lg:overflow-hidden">
+          <!-- Top Compact Row: Scratchpad + Mini Calendar -->
           <div class="sm:h-[224px] grid grid-cols-1 sm:grid-cols-12 gap-2.5 shrink-0">
-            <div class="sm:col-span-7 min-h-[140px] sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col overflow-hidden">
+            <div class="sm:col-span-7 min-h-[120px] sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col overflow-hidden">
               <textarea
                 oninput="updateStateText('workScratchpad', this.value)"
                 placeholder="전화번호, 내선, 간단한 메모..."
@@ -2803,10 +2808,11 @@
             </div>
           </div>
 
+          <!-- Bottom Expanded Area: Selected Work Detail Card -->
           ${!selectedTask
             ? `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex items-center justify-center text-xs text-[#99948B]">좌측에서 업무를 선택하면 상세 메모와 복기 내용을 편집할 수 있습니다.</div>`
             : `
-              <div class="flex-1 min-h-[320px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3.5 flex flex-col space-y-2.5 overflow-hidden">
+              <div class="flex-1 min-h-[300px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3.5 flex flex-col space-y-2.5 overflow-hidden">
                 <div class="flex items-center gap-2 shrink-0">
                   <input id="wd-title" type="text" value="${esc(selectedTask.title)}"
                     oninput="updateSelectedWorkTaskField('${escJs(selectedTask.id)}', 'title', this.value, false)"
@@ -2840,7 +2846,7 @@
                     class="w-full text-xs bg-[#FCFBF7] border border-[#EFECE4] rounded-lg px-2.5 py-1.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]" />
                 </div>
 
-                <div class="flex-1 min-h-[100px] lg:min-h-0 flex flex-col">
+                <div class="flex-1 min-h-0 flex flex-col">
                   <label class="block text-[11px] font-bold text-[#6B6760] mb-1 shrink-0">특이사항</label>
                   <textarea id="wd-special"
                     oninput="updateSelectedWorkTaskField('${escJs(selectedTask.id)}', 'specialNote', this.value, false)"
@@ -2996,6 +3002,15 @@
         task.title = trimmed;
       } else {
         task[field] = val;
+      }
+      if (field === 'memo') {
+        const trimmedMemo = String(val || '').trim();
+        document.querySelectorAll('[data-work-memo-preview]').forEach(el => {
+          if (el.dataset.workMemoPreview === id) {
+            el.textContent = trimmedMemo;
+            el.classList.toggle('hidden', !trimmedMemo);
+          }
+        });
       }
       syncWorkTaskCalendarEventLocal(task);
       saveState(shouldRender ? '업무 내용이 저장됨' : null);
