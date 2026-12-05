@@ -46,12 +46,11 @@
     }
   </script>
 
-  <!-- PWA Manifest Linked to icon.png (Resolved to Absolute URL for Standalone Install) -->
+  <!-- PWA Manifest Linked to icon.png -->
   <script>
     (function setupPWA() {
       try {
         const iconAbsUrl = new URL('./icon.png', window.location.href).href;
-
         const manifestObj = {
           name: '다이어리',
           short_name: '다이어리',
@@ -66,7 +65,6 @@
             { src: iconAbsUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
           ]
         };
-
         const manifestUrl = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifestObj));
         const manifestLink = document.createElement('link');
         manifestLink.rel = 'manifest';
@@ -81,25 +79,28 @@
   <style>
     * {
       font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      box-sizing: border-box;
     }
 
+    /* Base Typography: 10pt Readability Scale (with responsive scaling on smaller windows) */
     html {
-      font-size: 17.5px;
+      font-size: 18px;
       height: 100%;
       width: 100%;
       margin: 0;
       padding: 0;
     }
 
-    /* Responsive font scaling for split-screen & smaller windows */
-    @media (max-width: 1279px) {
-      html { font-size: 15.5px; }
-    }
     @media (max-width: 1023px) {
-      html { font-size: 14.5px; }
+      html {
+        font-size: 16.5px;
+      }
     }
-    @media (max-width: 639px) {
-      html { font-size: 13.5px; }
+
+    @media (max-width: 640px) {
+      html {
+        font-size: 15.5px;
+      }
     }
 
     body {
@@ -109,15 +110,30 @@
       padding: 0;
       background-color: #E6E1D8;
       color: #2C2B28;
+      font-size: 10pt;
       -webkit-font-smoothing: antialiased;
       overflow: hidden;
     }
 
-    /* Proportional readability boost for compact labels & badges */
-    .text-\[11px\] { font-size: 12px !important; }
-    .text-\[10\.5px\] { font-size: 11.5px !important; }
-    .text-\[10px\] { font-size: 11px !important; }
-    .text-\[9\.5px\] { font-size: 10.5px !important; }
+    /* 10pt-based readable scale across all compact Tailwind classes */
+    .text-xs { font-size: 10pt !important; line-height: 1.45 !important; }
+    .text-sm { font-size: 11pt !important; line-height: 1.4 !important; }
+    .text-base { font-size: 12pt !important; line-height: 1.35 !important; }
+    .text-xl { font-size: 14.5pt !important; line-height: 1.3 !important; }
+    .text-\[11px\] { font-size: 9.5pt !important; }
+    .text-\[10\.5px\] { font-size: 9pt !important; }
+    .text-\[10px\] { font-size: 8.8pt !important; }
+    .text-\[9\.5px\] { font-size: 8.2pt !important; }
+
+    @media (max-width: 768px) {
+      .text-xs { font-size: 9.5pt !important; }
+      .text-sm { font-size: 10.5pt !important; }
+      .text-base { font-size: 11.5pt !important; }
+      .text-xl { font-size: 13pt !important; }
+      .text-\[11px\] { font-size: 9pt !important; }
+      .text-\[10\.5px\] { font-size: 8.5pt !important; }
+      .text-\[10px\] { font-size: 8.2pt !important; }
+    }
 
     /* Clean solid warm off-white paper spread */
     .paper-surface {
@@ -132,7 +148,7 @@
       margin-left: -4px;
       padding-left: 4px;
       width: 31px;
-      font-size: 11.5px !important;
+      font-size: 9.5pt !important;
       box-shadow: inset 4px 0 6px -3px rgba(44, 40, 32, 0.14), 1px 1px 2px rgba(44, 40, 32, 0.05);
       transition: transform 0.15s ease, width 0.15s ease, opacity 0.15s ease;
     }
@@ -143,7 +159,7 @@
       margin-left: -2px;
       padding-left: 2px;
       width: 33px;
-      font-size: 11.5px !important;
+      font-size: 9.5pt !important;
       background-color: #FCFBF7 !important;
       border-left: none !important;
       box-shadow: 2px 2px 6px -2px rgba(44, 40, 32, 0.1);
@@ -177,7 +193,7 @@
       background: rgba(120, 113, 100, 0.4);
     }
 
-    /* Calendar 6-Category Pill Tokens (Matched to Tabs + Google Calendar) */
+    /* Calendar 6-Category Pill Tokens */
     .chip-학사일정 { background-color: #E8EFFA; color: #1E2D5A; border-left: 2.5px solid #4A749C; }
     .chip-수업·면학 { background-color: #E7F2EC; color: #225438; border-left: 2.5px solid #3A7856; }
     .chip-업무 { background-color: #FDEEE2; color: #8C4718; border-left: 2.5px solid #D97736; }
@@ -185,7 +201,7 @@
     .chip-공휴일 { background-color: #FCEAE8; color: #A8322B; border-left: 2.5px solid #C85A53; }
     .chip-생일 { background-color: #F1ECF8; color: #4A3373; border-left: 2.5px solid #7C5DB8; }
 
-    /* Subject timetable chips */
+    /* Default Subject timetable chips */
     .subj-세계사 { background-color: #E7F2EC; color: #225438; }
     .subj-통합사회 { background-color: #E8EFFA; color: #1E2D5A; }
     .subj-논술 { background-color: #F1ECF8; color: #4A3373; }
@@ -209,6 +225,13 @@
     .st-진행중 { background-color: #E8EFFA; color: #1E2D5A; border: 1px solid #C7DBF0; }
     .st-완료 { background-color: #E7F2EC; color: #225438; border: 1px solid #C6E0D0; }
 
+    /* Long-press button feel */
+    .link-box-btn {
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
     @keyframes fadeQuick {
       from { opacity: 0.65; }
       to { opacity: 1; }
@@ -223,34 +246,23 @@
     .spin-sync {
       animation: spinSlow 0.9s linear infinite;
     }
-
-    /* Quick Link Box Press Feedback */
-    .link-box-btn {
-      -webkit-touch-callout: none;
-      -webkit-user-select: none;
-      user-select: none;
-      transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
-    }
-    .link-box-btn:active {
-      transform: scale(0.97);
-    }
   </style>
 </head>
 <body class="h-screen w-screen p-1 sm:p-[6px] flex overflow-hidden select-none">
 
-  <!-- MAXIMIZED INNER WORKSPACE CONTAINER (Fully Responsive, No Fixed Min-Width Lock) -->
+  <!-- RESPONSIVE WORKSPACE CONTAINER (No hard min-width lock) -->
   <div class="w-full h-full flex items-stretch overflow-hidden">
-    <div class="w-full h-full min-w-0 flex items-stretch relative">
+    <div class="w-full h-full flex items-stretch relative min-w-0">
 
       <!-- CONTINUOUS CLEAN OFF-WHITE PAPER SPREAD -->
       <main id="book-spread" class="paper-surface flex-1 min-w-0 h-full rounded-l-xl rounded-r-lg border border-[#D8D3C8] relative z-10 overflow-hidden flex">
-        <div id="pages-root" class="flex-1 flex min-w-0 h-full">
+        <div id="pages-root" class="flex-1 flex min-w-0 h-full overflow-hidden">
           <!-- Rendered dynamically by JS -->
         </div>
       </main>
 
       <!-- 4 SLIM COLORED INDEX FLAGS + BOTTOM SYNC & CONNECTION UTILITY FLAGS -->
-      <aside class="flex flex-col justify-between items-start py-5 z-20 shrink-0 pointer-events-none">
+      <aside class="flex flex-col justify-between items-start py-4 sm:py-5 z-20 shrink-0 pointer-events-none">
         <nav id="index-tabs" class="flex flex-col gap-1 pointer-events-auto">
           <!-- Rendered dynamically by JS -->
         </nav>
@@ -279,7 +291,7 @@
     </div>
   </div>
 
-  <!-- REUSABLE CLEAN MODAL (Category Manager / Lesson Link Editor / Connection & PWA Setup) -->
+  <!-- REUSABLE CLEAN MODAL (Category Manager / Subject Color / Link Editor / Connection Setup) -->
   <div id="modal-backdrop" onclick="if (event.target === this) closeModal()" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#2C2B28]/35 backdrop-blur-[2px] p-4">
     <div class="bg-[#FCFBF8] border border-[#D8D3C8] rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden select-text">
       <div class="px-5 py-3.5 border-b border-[#E5E0D5] bg-[#F6F4EE] flex items-center justify-between">
@@ -328,6 +340,13 @@
       return (m >= 3 ? y : y - 1) + '학년도';
     }
 
+    function addMinutesToTimeStr(timeStr, mins) {
+      if (!timeStr || !/^\d{2}:\d{2}$/.test(timeStr)) return '';
+      const [hh, mm] = timeStr.split(':').map(Number);
+      const total = Math.min(23 * 60 + 59, hh * 60 + mm + mins);
+      return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+    }
+
     // Dynamic Real Today (Local System Time / KST)
     const NOW_DATE = new Date();
     const TODAY_STR = formatLocalYmd(NOW_DATE);
@@ -337,14 +356,14 @@
     const CURRENT_WEEK_SUNDAY = getSundayOfWeek(TODAY_STR);
     const CURRENT_ACADEMIC_YEAR = getAcademicYearFromYmd(TODAY_STR);
 
-    // Google Calendar Name Mapping for the 6 Calendar Categories
+    // Google Calendar Name Mapping (Updated to exact calendar names)
     const CATEGORY_TO_GCAL = {
-      '학사일정': '학교-일정',
-      '수업·면학': '학교-수업(1)',
-      '업무': '학교-업무',
+      '학사일정': '학사일정',
+      '수업·면학': '수업·면학',
+      '업무': '업무',
       '개인': '기본',
       '공휴일': '대한민국의 휴일',
-      '생일': '생일',
+      '생일': '생일-기념일',
     };
     const WRITABLE_CAL_CATEGORIES = ['학사일정', '수업·면학', '업무', '개인'];
     const READONLY_CAL_CATEGORIES = ['공휴일', '생일'];
@@ -385,9 +404,9 @@
     ];
 
     // Connection & Sync Runtime State
-    let connConfig = loadConnConfig(); // { apiUrl: '', pin: '' }
+    let connConfig = loadConnConfig();
     let syncMeta = {
-      status: 'idle', // 'idle' | 'syncing' | 'synced' | 'error' | 'demo'
+      status: 'idle',
       pendingCount: 0,
       lastSyncedAt: null,
       lastError: '',
@@ -398,6 +417,15 @@
     };
     const debounceTimers = {};
     let deferredInstallPrompt = null;
+
+    // Long-press trackers (Link boxes & Timetable Subject Colors)
+    let linkPressTimer = null;
+    let linkLongPressTriggered = false;
+    let slotPressTimer = null;
+    let slotLongPressTriggered = false;
+
+    // Calendar quick-add recurrence weekday state
+    let dockRecWeekdays = new Set();
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
@@ -471,7 +499,6 @@
       updateSyncIndicator();
 
       try {
-        // Content-Type: text/plain avoids CORS preflight on Google Apps Script Web Apps
         const res = await fetch(cfg.apiUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -526,6 +553,7 @@
           freePeriodMemo: state.freePeriodMemo,
           lessonScratchpad: state.lessonScratchpad,
           lessonLinks: state.lessonLinks,
+          subjectColors: state.subjectColors,
           workScratchpad: state.workScratchpad,
           lifeScratchpad: state.lifeScratchpad,
           weeklyGoalTags: state.weeklyGoalTags,
@@ -587,6 +615,16 @@
           }));
         }
       }
+
+      // 과목 색상 병합 (보조 저장소 + 노션 '과목' 선택 속성 색상 동기화)
+      const mergedSubjectColors = { ...(state.subjectColors || {}) };
+      if (data.auxState && data.auxState.subjectColors && typeof data.auxState.subjectColors === 'object') {
+        Object.assign(mergedSubjectColors, data.auxState.subjectColors);
+      }
+      if (data.lessonSubjectColors && typeof data.lessonSubjectColors === 'object') {
+        Object.assign(mergedSubjectColors, data.lessonSubjectColors);
+      }
+      state.subjectColors = mergedSubjectColors;
 
       if (!state.workTasks.some(t => t.id === state.selectedWorkTaskId)) {
         state.selectedWorkTaskId = state.workTasks[0]?.id || null;
@@ -666,11 +704,19 @@
 
     function getDefaultLessonLinks() {
       return [
-        { id: 'll-1', name: '평가 기준표', url: '' },
-        { id: 'll-2', name: '수업 계획표', url: '' },
-        { id: 'll-3', name: '수행평가 기록', url: '' },
-        { id: 'll-4', name: '세특 메모 DB', url: '' },
+        { id: 'lnk-1', name: '나이스(NEIS)', url: 'https://www.neis.go.kr' },
+        { id: 'lnk-2', name: '구글 드라이브', url: 'https://drive.google.com' },
+        { id: 'lnk-3', name: '노션 허브', url: 'https://www.notion.so' },
+        { id: 'lnk-4', name: '수업 자료실', url: 'https://classroom.google.com' },
       ];
+    }
+
+    function getDefaultSubjectColors() {
+      return {
+        '세계사': 'green',
+        '통합사회': 'blue',
+        '논술': 'purple',
+      };
     }
 
     function getEmptyLiveState() {
@@ -689,6 +735,7 @@
         freePeriodMemo: '',
         lessonScratchpad: '',
         lessonLinks: getDefaultLessonLinks(),
+        subjectColors: getDefaultSubjectColors(),
         lessonSlotAddTarget: null,
 
         workCategoryFilter: '전체',
@@ -722,24 +769,25 @@
 
     function getDemoState() {
       const base = getEmptyLiveState();
-      const weekDates = getWeekDatesFromSunday(CURRENT_WEEK_SUNDAY);
-      const monDate = weekDates[1].date;
-      const tueDate = weekDates[2].date;
-      const wedDate = weekDates[3].date;
-      const thuDate = weekDates[4].date;
-      const friDate = weekDates[5].date;
+      const week = getWeekDatesFromSunday(CURRENT_WEEK_SUNDAY);
+      const monDate = week[1].date;
+      const tueDate = week[2].date;
+      const wedDate = week[3].date;
+      const thuDate = week[4].date;
+      const friDate = week[5].date;
 
       base.events = [
-        { id: 'demo-1', date: monDate, startTime: '08:40', endTime: '09:30', title: '세계사 3-1', description: '사료 학습지 배부 및 연표 정리', category: '수업·면학', gcal: '학교-수업(1)', subject: '세계사', className: '3-1', isStudyHall: false, done: false },
-        { id: 'demo-2', date: tueDate, startTime: '09:40', endTime: '10:30', title: '통합사회 1-3', description: '모둠 토의 타이머 준비', category: '수업·면학', gcal: '학교-수업(1)', subject: '통합사회', className: '1-3', isStudyHall: false, done: false },
-        { id: 'demo-3', date: wedDate, startTime: '10:40', endTime: '11:30', title: '공강 1-1', description: '', category: '수업·면학', gcal: '학교-수업(1)', subject: '공강', className: '1-1', isStudyHall: false, done: false },
-        { id: 'demo-4', date: thuDate, startTime: '14:30', endTime: '15:20', title: '논술 2-선', description: '개별 첨삭 피드백 진행', category: '수업·면학', gcal: '학교-수업(1)', subject: '논술', className: '2-선', isStudyHall: false, done: false },
-        { id: 'demo-5', date: friDate, startTime: '14:30', endTime: '15:20', title: '세계사 3-1 (면학)', description: '자습 감독 및 개별 질문 응대', category: '수업·면학', gcal: '학교-수업(1)', subject: '세계사', className: '3-1', isStudyHall: true, done: false },
-        { id: 'demo-6', date: TODAY_STR, startTime: '10:00', endTime: '11:00', title: '교내 학술제 협의', description: '본관 2층 회의실 · 발표 순서표 지참', category: '학사일정', gcal: '학교-일정', done: false },
-        { id: 'demo-7', date: friDate, startTime: '', endTime: '', title: '수업 공개의 날 (3교시 단축)', description: '', category: '학사일정', gcal: '학교-일정', done: false },
-        { id: 'demo-8', date: monDate, startTime: '', endTime: '', title: '기말고사 원안 제출 마감', description: '', category: '학사일정', gcal: '학교-일정', done: false },
+        { id: 'demo-1', date: monDate, startTime: '08:40', endTime: '09:30', title: '세계사 3-1', description: '교과서 p.142 사료 학습지 배부', category: '수업·면학', gcal: '수업·면학', subject: '세계사', className: '3-1', isStudyHall: false, isExam: false, done: false },
+        { id: 'demo-1b', date: monDate, startTime: '10:40', endTime: '11:30', title: '세계사 3-2', description: '', category: '수업·면학', gcal: '수업·면학', subject: '세계사', className: '3-2', isStudyHall: false, isExam: false, done: false },
+        { id: 'demo-2', date: tueDate, startTime: '09:40', endTime: '10:30', title: '통합사회 1-3', description: '모둠 토의 활동지 지참', category: '수업·면학', gcal: '수업·면학', subject: '통합사회', className: '1-3', isStudyHall: false, isExam: false, done: false },
+        { id: 'demo-3', date: wedDate, startTime: '10:40', endTime: '11:30', title: '공강 1-1', description: '', category: '수업·면학', gcal: '수업·면학', subject: '공강', className: '1-1', isStudyHall: false, isExam: false, done: false },
+        { id: 'demo-4', date: thuDate, startTime: '14:30', endTime: '15:20', title: '논술 2-선', description: '개별 첨삭 피드백 진행', category: '수업·면학', gcal: '수업·면학', subject: '논술', className: '2-선', isStudyHall: false, isExam: false, done: false },
+        { id: 'demo-5', date: friDate, startTime: '14:30', endTime: '15:20', title: '세계사 3-1 (면학)', description: '면학실 감독 (시수 제외)', category: '수업·면학', gcal: '수업·면학', subject: '세계사', className: '3-1', isStudyHall: true, isExam: false, done: false },
+        { id: 'demo-5b', date: friDate, startTime: '08:40', endTime: '09:30', title: '세계사 시험 감독', description: '기말고사 시험 감독 (시수 제외)', category: '수업·면학', gcal: '수업·면학', subject: '세계사', className: '', isStudyHall: false, isExam: true, done: false },
+        { id: 'demo-6', date: TODAY_STR, startTime: '15:30', endTime: '16:30', title: '교직원 협의회', description: '본관 2층 대회의실 · 기말고사 일정 안내', category: '학사일정', gcal: '학사일정', done: false },
+        { id: 'demo-7', date: thuDate, startTime: '', endTime: '', title: '수업 공개의 날 (단축수업)', description: '1~4교시 40분 단축 운영', category: '학사일정', gcal: '학사일정', done: false },
+        { id: 'demo-8', date: friDate, startTime: '', endTime: '', title: '방과후학교 수요조사 마감', description: '', category: '학사일정', gcal: '학사일정', done: false },
       ];
-      base.lessonScratchpad = '• 3-1반 학습지 인쇄 30부\n• 꾹 눌러서 아래 링크 박스에 자주 쓰는 URL을 등록해 보세요.';
       base.workTasks = [
         {
           id: 'demo-wt-1',
@@ -781,12 +829,11 @@
         if (!Array.isArray(merged.weeklyGoalTags)) merged.weeklyGoalTags = defaults.weeklyGoalTags;
         if (!Array.isArray(merged.lifeTrackers)) merged.lifeTrackers = defaults.lifeTrackers;
         if (!Array.isArray(merged.lessonLinks)) merged.lessonLinks = defaults.lessonLinks;
-        if (typeof merged.lessonScratchpad !== 'string') merged.lessonScratchpad = defaults.lessonScratchpad;
+        if (!merged.subjectColors || typeof merged.subjectColors !== 'object') merged.subjectColors = defaults.subjectColors;
         if (!merged.curriculumTopics || typeof merged.curriculumTopics !== 'object') merged.curriculumTopics = defaults.curriculumTopics;
         if (!merged.sessionReflections || typeof merged.sessionReflections !== 'object') merged.sessionReflections = defaults.sessionReflections;
         if (!merged.lessonPageMap || typeof merged.lessonPageMap !== 'object') merged.lessonPageMap = {};
 
-        // Reset view dates to real today on fresh launch
         merged.calendarYear = TODAY_YEAR;
         merged.calendarMonth = TODAY_MONTH;
         merged.lessonWeekStart = CURRENT_WEEK_SUNDAY;
@@ -861,9 +908,16 @@
       syncAuxStateDebounced();
     }
 
-    function subjectClass(cell) {
+    function subjectClass(cell, exactSubject = '') {
+      const cleaned = String(cell || '')
+        .replace(/\(\s*(면학|자습|시험)\s*\)/g, '')
+        .replace(/(면학|자습|시험)/g, '')
+        .trim();
+      const subjKey = (exactSubject || (cleaned || String(cell || '').trim()).split(/\s+/)[0] || '').trim();
+      const customColor = subjKey && state.subjectColors ? state.subjectColors[subjKey] : '';
+      if (customColor) return `wcat-${customColor}`;
       if (!cell) return 'subj-기타';
-      if (cell.includes('공강')) return 'subj-공강';
+      if (subjKey.includes('공강') || cell.includes('공강')) return 'subj-공강';
       if (cell.includes('세계사')) return 'subj-세계사';
       if (cell.includes('통합사회')) return 'subj-통합사회';
       if (cell.includes('논술')) return 'subj-논술';
@@ -911,19 +965,26 @@
       const rawTitle = (ev.title || '').trim();
 
       if (!subject && rawTitle) {
-        const cleaned = rawTitle.replace(/\(면학\)/g, '').replace(/면학/g, '').trim();
-        const parts = cleaned.split(/\s+/);
+        const cleaned = rawTitle
+          .replace(/\(\s*(면학|자습|시험)\s*\)/g, '')
+          .replace(/(면학|자습|시험)/g, '')
+          .trim();
+        const parts = (cleaned || rawTitle).split(/\s+/);
         subject = parts[0] || '';
         if (!className && parts[1]) className = parts[1];
       }
 
-      const isStudyHall = Boolean(ev.isStudyHall) || rawTitle.includes('면학');
+      const isStudyHall = Boolean(ev.isStudyHall)
+        || rawTitle.includes('면학') || rawTitle.includes('자습')
+        || subject.includes('면학') || subject.includes('자습');
+      const isExam = Boolean(ev.isExam)
+        || rawTitle.includes('시험') || subject.includes('시험');
       const isFreePeriod = subject.includes('공강') || rawTitle.includes('공강');
-      const isExcluded = isFreePeriod || isStudyHall;
-      return { subject, className, isStudyHall, isFreePeriod, isExcluded };
+      // 공강 · 면학 · 자습 · 시험은 시수 및 차시 계산에서 제외
+      const isExcluded = isFreePeriod || isStudyHall || isExam;
+      return { subject, className, isStudyHall, isExam, isFreePeriod, isExcluded };
     }
 
-    // Academic-year based session numbering (3/1 ~ next year 2/end)
     function computeLessonSessions() {
       const lessonEvents = (state.events || [])
         .filter(e => e.category === '수업·면학' && e.date)
@@ -958,7 +1019,7 @@
       const sMap = sessionMap || computeLessonSessions();
       const subjectSet = new Set(Object.keys(state.curriculumTopics || {}));
       Object.values(sMap).forEach(m => {
-        if (m.subject && !m.isFreePeriod) subjectSet.add(m.subject);
+        if (m.subject && !m.isExcluded) subjectSet.add(m.subject);
       });
       if (subjectSet.size === 0) {
         ['논술', '세계사', '통합사회'].forEach(s => subjectSet.add(s));
@@ -987,7 +1048,48 @@
       return list;
     }
 
-    // Local optimistic sync for Work Tasks <-> Calendar Events
+    // Client-side recurrence date generator (matches Code.gs)
+    function generateRecurrenceDatesLocal(startDateStr, recurrence) {
+      if (!recurrence || !recurrence.freq || recurrence.freq === 'none' || !recurrence.until) {
+        return [startDateStr];
+      }
+      const untilStr = String(recurrence.until).trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(untilStr) || untilStr < startDateStr) {
+        return [startDateStr];
+      }
+      const [sy, sm, sd] = startDateStr.split('-').map(Number);
+      const [uy, um, ud] = untilStr.split('-').map(Number);
+      const startDt = new Date(sy, sm - 1, sd);
+      const untilDt = new Date(uy, um - 1, ud, 23, 59, 59);
+      const dates = [];
+      const MAX = 100;
+
+      if (recurrence.freq === 'daily') {
+        const cur = new Date(startDt);
+        while (cur <= untilDt && dates.length < MAX) {
+          dates.push(formatLocalYmd(cur));
+          cur.setDate(cur.getDate() + 1);
+        }
+      } else if (recurrence.freq === 'weekly') {
+        const wds = (Array.isArray(recurrence.weekdays) && recurrence.weekdays.length > 0)
+          ? recurrence.weekdays
+          : [startDt.getDay()];
+        const cur = new Date(startDt);
+        while (cur <= untilDt && dates.length < MAX) {
+          if (wds.includes(cur.getDay())) dates.push(formatLocalYmd(cur));
+          cur.setDate(cur.getDate() + 1);
+        }
+      } else if (recurrence.freq === 'monthly') {
+        for (let offset = 0; offset < MAX; offset++) {
+          const lastDay = new Date(sy, sm - 1 + offset + 1, 0).getDate();
+          const cur = new Date(sy, sm - 1 + offset, Math.min(sd, lastDay));
+          if (cur > untilDt) break;
+          dates.push(formatLocalYmd(cur));
+        }
+      }
+      return dates.length > 0 ? dates : [startDateStr];
+    }
+
     function syncWorkTaskCalendarEventLocal(task, serverCalEv = null) {
       if (!task) return;
       const existing = state.events.find(e => e.workTaskId === task.id || (task.gcalEventId && e.gcalEventId === task.gcalEventId));
@@ -1018,7 +1120,7 @@
     }
 
     // =========================================================================
-    // 5. CORE SHELL & 4-TAB INDEX RENDERING
+    // 5. CORE SHELL & 4-TAB INDEX RENDERING (RESPONSIVE OPTION 1)
     // =========================================================================
     function renderIndexTabs() {
       const nav = document.getElementById('index-tabs');
@@ -1063,6 +1165,7 @@
         else if (state.activeTab === 'work') spread = renderWork();
         else if (state.activeTab === 'lifestyle') spread = renderLifestyle();
 
+        // Responsive Option 1: 2 columns side-by-side on lg+, stacked 1-column vertically on narrow screens
         root.innerHTML = `
           <div class="flex-1 grid grid-cols-1 lg:grid-cols-2 min-w-0 h-full divide-y lg:divide-y-0 lg:divide-x divide-[#E5E0D5] overflow-y-auto lg:overflow-hidden paper-scroll fade-quick">
             <section class="min-w-0 lg:h-full p-3 sm:p-4 lg:p-5 lg:overflow-y-auto paper-scroll flex flex-col">
@@ -1089,66 +1192,8 @@
     }
 
     // =========================================================================
-    // 6. TAB 1: 달력 (6 Google Calendars + Time, Description, Recurrence)
+    // 6. TAB 1: 달력 (Summarized *N시수 수업 + Time/Description/Recurrence Drawer)
     // =========================================================================
-    function addMinutesToTimeStr(timeStr, minsToAdd = 50) {
-      if (!timeStr || !/^\d{2}:\d{2}$/.test(timeStr)) return '';
-      const [h, m] = timeStr.split(':').map(Number);
-      const total = Math.min(23 * 60 + 59, h * 60 + m + minsToAdd);
-      return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-    }
-
-    function getDefaultRepeatUntil(startDateStr) {
-      const [y, m, d] = startDateStr.split('-').map(Number);
-      const dt = new Date(y, m - 1 + 2, d);
-      return formatLocalYmd(dt);
-    }
-
-    function generateRecurrenceDatesLocal(startDateStr, recurrence) {
-      if (!recurrence || !recurrence.freq || recurrence.freq === 'none' || !recurrence.until) {
-        return [startDateStr];
-      }
-      const untilStr = String(recurrence.until).trim();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(untilStr) || untilStr < startDateStr) {
-        return [startDateStr];
-      }
-
-      const [sy, sm, sd] = startDateStr.split('-').map(Number);
-      const [uy, um, ud] = untilStr.split('-').map(Number);
-      const startDt = new Date(sy, sm - 1, sd);
-      const untilDt = new Date(uy, um - 1, ud, 23, 59, 59);
-      const dates = [];
-      const MAX_OCCURRENCES = 100;
-
-      if (recurrence.freq === 'daily') {
-        const cur = new Date(startDt.getTime());
-        while (cur.getTime() <= untilDt.getTime() && dates.length < MAX_OCCURRENCES) {
-          dates.push(formatLocalYmd(cur));
-          cur.setDate(cur.getDate() + 1);
-        }
-      } else if (recurrence.freq === 'weekly') {
-        const weekdays = (Array.isArray(recurrence.weekdays) && recurrence.weekdays.length > 0)
-          ? recurrence.weekdays.map(Number)
-          : [startDt.getDay()];
-        const cur = new Date(startDt.getTime());
-        while (cur.getTime() <= untilDt.getTime() && dates.length < MAX_OCCURRENCES) {
-          if (weekdays.includes(cur.getDay())) {
-            dates.push(formatLocalYmd(cur));
-          }
-          cur.setDate(cur.getDate() + 1);
-        }
-      } else if (recurrence.freq === 'monthly') {
-        for (let offset = 0; offset < MAX_OCCURRENCES; offset++) {
-          const lastDay = new Date(sy, sm - 1 + offset + 1, 0).getDate();
-          const cur = new Date(sy, sm - 1 + offset, Math.min(sd, lastDay));
-          if (cur.getTime() > untilDt.getTime()) break;
-          dates.push(formatLocalYmd(cur));
-        }
-      }
-
-      return dates.length > 0 ? dates : [startDateStr];
-    }
-
     function renderMonthlySeamless() {
       const year = state.calendarYear;
       const month = state.calendarMonth;
@@ -1173,7 +1218,7 @@
         const dayNum = i - firstDay + 1;
         const col = i % 7;
         if (dayNum < 1 || dayNum > daysInMonth) {
-          cellsHtml += `<div class="border-b border-r border-[#E5E0D5] bg-[#F6F4EE]/70 p-1.5 sm:p-2"></div>`;
+          cellsHtml += `<div class="border-b border-r border-[#E5E0D5] bg-[#F6F4EE]/70 p-1.5"></div>`;
         } else {
           const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
           const isToday = dateStr === TODAY_STR;
@@ -1185,6 +1230,21 @@
           const hasHoliday = dayEvents.some(e => e.category === '공휴일');
           const numColor = (col === 0 || hasHoliday) ? 'text-[#C85A53]' : col === 6 ? 'text-[#4A749C]' : 'text-[#2C2B28]';
 
+          // 기본 달력에서는 수업·면학 캘린더의 모든 일정(수업·면학·시험·동아리 등)을 구분 없이 개수로 합산하여 '*N시수'로 표시
+          const lessonEvents = dayEvents.filter(e => e.category === '수업·면학');
+          const otherEvents = dayEvents.filter(e => e.category !== '수업·면학');
+
+          let lessonSummaryHtml = '';
+          if (lessonEvents.length > 0) {
+            const lessonTooltip = lessonEvents.map(e => (e.startTime ? e.startTime + ' ' : '') + e.title).join('\n');
+            const allDone = lessonEvents.every(e => e.done);
+            lessonSummaryHtml = `
+              <div class="text-[10.5px] sm:text-[11px] px-1 sm:px-1.5 py-0.5 rounded truncate leading-tight font-medium chip-수업·면학 ${allDone ? 'opacity-45' : ''}" title="${esc(lessonTooltip)}">
+                *${lessonEvents.length}시수
+              </div>
+            `;
+          }
+
           cellsHtml += `
             <div onclick="selectCalendarDate('${dateStr}')"
               class="border-b border-r border-[#E5E0D5] p-1 sm:p-1.5 cursor-pointer transition-colors flex flex-col overflow-hidden ${isSelected ? 'bg-[#EEF3FA] ring-2 ring-inset ring-[#1E2D5A]/45' : isToday ? 'bg-[#FBF6E8] hover:bg-[#F7F1DD]' : 'bg-[#FCFBF8] hover:bg-[#F6F4EE]'}">
@@ -1193,13 +1253,13 @@
                 ${isToday ? `<span class="hidden sm:inline text-[9.5px] font-bold text-[#1E2D5A] tracking-tight">TODAY</span>` : ''}
               </div>
               <div class="space-y-0.5 sm:space-y-1 overflow-y-auto paper-scroll flex-1 pr-0.5">
-                ${dayEvents.map(ev => {
-                  const meta = sessionMap[ev.id];
-                  const suffix = (ev.category === '수업·면학' && meta && meta.session) ? ` (${meta.session}차시)` : '';
-                  const timePrefix = ev.startTime ? `<span class="opacity-70 text-[10px]">${ev.startTime}</span> ` : '';
+                ${lessonSummaryHtml}
+                ${otherEvents.map(ev => {
+                  const timePrefix = ev.startTime ? `<span class="opacity-75 text-[10px]">${ev.startTime}</span> ` : '';
+                  const tooltip = `${ev.startTime ? ev.startTime + (ev.endTime ? '~' + ev.endTime : '') + ' ' : ''}${ev.title}${ev.description ? '\n' + ev.description : ''}`;
                   return `
-                    <div class="text-[10.5px] sm:text-[11px] px-1 sm:px-1.5 py-0.5 rounded truncate leading-tight font-medium chip-${ev.category} ${ev.done ? 'opacity-45' : ''}" title="${esc((ev.startTime ? ev.startTime + ' ' : '') + ev.title + suffix + (ev.description ? '\n' + ev.description : ''))}">
-                      ${timePrefix}${esc(ev.title)}${suffix}
+                    <div class="text-[10.5px] sm:text-[11px] px-1 sm:px-1.5 py-0.5 rounded truncate leading-tight font-medium chip-${ev.category} ${ev.done ? 'opacity-45' : ''}" title="${esc(tooltip)}">
+                      ${timePrefix}${esc(ev.title)}
                     </div>
                   `;
                 }).join('')}
@@ -1216,49 +1276,59 @@
             .slice()
             .sort((a, b) => (a.startTime || '99:99').localeCompare(b.startTime || '99:99'))
         : [];
-      const selDowIdx = selDate ? new Date(...selDate.split('-').map((n, idx) => idx === 1 ? Number(n) - 1 : Number(n))).getDay() : 0;
-      const defaultUntil = selDate ? getDefaultRepeatUntil(selDate) : TODAY_STR;
 
+      // Default recurrence end date (+1 month from selected date)
+      let defaultUntil = selDate || TODAY_STR;
+      if (selDate) {
+        const [sy, sm, sd] = selDate.split('-').map(Number);
+        defaultUntil = formatLocalYmd(new Date(sy, sm, sd));
+      }
+
+      const weekdayLabels = ['일', '월', '화', '수', '목', '금', '토'];
       const dockedPanel = selDate ? `
-        <div onclick="closeCalendarDetail()" class="lg:hidden fixed inset-0 bg-[#2C2B28]/25 z-30"></div>
-        <aside class="fixed lg:static inset-y-2 right-2 lg:inset-auto z-40 lg:z-auto w-[min(365px,calc(100vw-24px))] lg:w-[355px] shrink-0 bg-white border border-[#E5E0D5] rounded-xl p-3.5 shadow-2xl lg:shadow-none flex flex-col space-y-2.5 overflow-hidden fade-quick">
+        <!-- Backdrop on narrow screens (< lg) -->
+        <div onclick="closeCalendarDetail()" class="lg:hidden fixed inset-0 bg-[#2C2B28]/25 z-20"></div>
+        <aside class="fixed lg:static inset-y-2 right-10 lg:inset-auto z-30 w-[min(355px,calc(100vw-48px))] lg:w-[355px] shrink-0 bg-white border border-[#E5E0D5] rounded-xl p-3.5 shadow-2xl lg:shadow-none flex flex-col space-y-3 overflow-hidden fade-quick">
           <div class="flex items-center justify-between pb-2 border-b border-[#E5E0D5] shrink-0">
             <div>
               <div class="text-[10.5px] text-[#6B6760] font-medium">선택 날짜 일정 관리</div>
-              <h3 class="text-sm font-bold text-[#1E2D5A]">${selDate} (${dows[selDowIdx].name})</h3>
+              <h3 class="text-sm font-bold text-[#1E2D5A]">${selDate}</h3>
             </div>
             <button type="button" onclick="closeCalendarDetail()" title="닫기" class="w-7 h-7 rounded-lg hover:bg-[#F2EFE8] text-[#6B6760] text-sm flex items-center justify-center cursor-pointer">✕</button>
           </div>
 
-          <!-- Events on Selected Date -->
-          <div class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1.5 pr-0.5">
+          <!-- Events on Selected Date (Full Detail: Time, Session, Description) -->
+          <div class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-2 pr-0.5">
             ${selDayEvents.length === 0
               ? `<div class="p-4 text-center text-xs text-[#99948B] bg-[#FCFBF7] border border-[#EFECE4] rounded-lg">등록된 일정이 없습니다.</div>`
               : selDayEvents.map(ev => {
                 const meta = sessionMap[ev.id];
                 const isReadOnly = Boolean(ev.readOnly) || READONLY_CAL_CATEGORIES.includes(ev.category);
                 const isEditing = !isReadOnly && state.editingCalendarEventId === ev.id;
+
                 if (isEditing) {
-                  const isEvAllDay = !ev.startTime;
+                  const isAllDay = !ev.startTime;
+                  const editStart = ev.startTime || '09:00';
+                  const editEnd = ev.endTime || addMinutesToTimeStr(editStart, 50);
                   return `
                     <div class="p-2.5 rounded-lg bg-[#F6F4EE] border border-[#D8D3C8] space-y-2">
                       <div class="flex items-center gap-1.5">
-                        <span class="text-[10.5px] font-bold px-2 py-1 rounded chip-${ev.category} shrink-0">${ev.category}</span>
-                        <input id="cal-edit-title-${esc(ev.id)}" type="text" value="${esc(ev.title)}" placeholder="일정 제목..." class="flex-1 min-w-0 text-xs bg-white border border-[#E5E0D5] rounded px-2 py-1 focus:outline-none focus:border-[#1E2D5A]" />
+                        <span class="text-[10.5px] font-bold px-2 py-0.5 rounded chip-${ev.category} shrink-0">${ev.category}</span>
+                        <input id="cal-edit-title-${esc(ev.id)}" type="text" value="${esc(ev.title)}" class="flex-1 min-w-0 text-xs bg-white border border-[#E5E0D5] rounded px-2 py-1 focus:outline-none focus:border-[#1E2D5A]" />
                       </div>
-                      <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-                        <label class="inline-flex items-center gap-1 text-[#4E4A43] cursor-pointer shrink-0">
-                          <input id="cal-edit-allday-${esc(ev.id)}" type="checkbox" ${isEvAllDay ? 'checked' : ''} onchange="toggleEditEventAllDay('${escJs(ev.id)}')" class="w-3.5 h-3.5 accent-[#1E2D5A]" />
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <label class="flex items-center gap-1 text-[11px] text-[#4E4A43] cursor-pointer shrink-0">
+                          <input id="cal-edit-allday-${esc(ev.id)}" type="checkbox" ${isAllDay ? 'checked' : ''} onchange="toggleCalEditAllDay('${escJs(ev.id)}')" class="w-3.5 h-3.5 accent-[#1E2D5A]" />
                           <span>종일</span>
                         </label>
-                        <div id="cal-edit-times-${esc(ev.id)}" class="${isEvAllDay ? 'hidden' : 'flex'} items-center gap-1 flex-1 min-w-0">
-                          <input id="cal-edit-start-${esc(ev.id)}" type="time" value="${ev.startTime || '09:00'}" class="flex-1 min-w-0 bg-white border border-[#E5E0D5] rounded px-1.5 py-0.5 text-[11px]" />
-                          <span class="text-[#8C867C]">~</span>
-                          <input id="cal-edit-end-${esc(ev.id)}" type="time" value="${ev.endTime || addMinutesToTimeStr(ev.startTime || '09:00', 50)}" class="flex-1 min-w-0 bg-white border border-[#E5E0D5] rounded px-1.5 py-0.5 text-[11px]" />
+                        <div id="cal-edit-times-${esc(ev.id)}" class="${isAllDay ? 'hidden' : 'flex'} items-center gap-1 flex-1 min-w-0">
+                          <input id="cal-edit-start-${esc(ev.id)}" type="time" value="${editStart}" class="flex-1 min-w-0 text-[11px] bg-white border border-[#E5E0D5] rounded px-1.5 py-0.5" />
+                          <span class="text-[10px] text-[#6B6760]">~</span>
+                          <input id="cal-edit-end-${esc(ev.id)}" type="time" value="${editEnd}" class="flex-1 min-w-0 text-[11px] bg-white border border-[#E5E0D5] rounded px-1.5 py-0.5" />
                         </div>
                       </div>
                       <div>
-                        <textarea id="cal-edit-desc-${esc(ev.id)}" rows="2" placeholder="설명 (구글 캘린더 메모)..." class="w-full text-xs bg-white border border-[#E5E0D5] rounded px-2 py-1.5 resize-none focus:outline-none focus:border-[#1E2D5A]">${esc(ev.description || '')}</textarea>
+                        <textarea id="cal-edit-desc-${esc(ev.id)}" rows="2" placeholder="구글 캘린더 설명(메모) 입력..." class="w-full resize-none text-xs bg-white border border-[#E5E0D5] rounded px-2 py-1.5 focus:outline-none focus:border-[#1E2D5A]">${esc(ev.description || '')}</textarea>
                       </div>
                       <div class="flex justify-end gap-1">
                         <button type="button" onclick="cancelEditCalendarEvent()" class="px-2 py-0.5 rounded text-[11px] text-[#6B6760] hover:bg-[#EAE6DC] cursor-pointer">취소</button>
@@ -1267,34 +1337,35 @@
                     </div>
                   `;
                 }
+
                 const badgeTxt = (ev.category === '수업·면학' && meta)
                   ? `${meta.period || ''}${meta.session ? ` · ${meta.session}차시` : ''}`
                   : ev.category;
-                const timeBadge = ev.startTime
-                  ? (ev.endTime ? `${ev.startTime}~${ev.endTime}` : ev.startTime)
+                const timeLabel = ev.startTime
+                  ? `${ev.startTime}${ev.endTime ? '~' + ev.endTime : ''}`
                   : '종일';
+
                 return `
-                  <div class="p-2 rounded-lg border border-[#EFECE4] bg-[#FCFBF7] hover:bg-[#F6F4EE] space-y-1 group">
-                    <div class="flex items-center justify-between gap-2">
-                      <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <div class="p-2.5 rounded-lg border border-[#EFECE4] bg-[#FCFBF7] hover:bg-[#F6F4EE] space-y-1 group transition-colors">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="flex items-start gap-2 min-w-0 flex-1">
                         ${isReadOnly
-                          ? `<span class="w-3.5 h-3.5 flex items-center justify-center text-[10px] text-[#99948B] shrink-0">•</span>`
-                          : `<input type="checkbox" ${ev.done ? 'checked' : ''} onchange="toggleCalendarEventDone('${escJs(ev.id)}')" class="w-3.5 h-3.5 accent-[#1E2D5A] cursor-pointer shrink-0" />`
+                          ? `<span class="w-3.5 h-3.5 mt-0.5 flex items-center justify-center text-[10px] text-[#99948B] shrink-0">•</span>`
+                          : `<input type="checkbox" ${ev.done ? 'checked' : ''} onchange="toggleCalendarEventDone('${escJs(ev.id)}')" class="w-3.5 h-3.5 mt-0.5 accent-[#1E2D5A] cursor-pointer shrink-0" />`
                         }
-                        <span ${isReadOnly ? '' : `onclick="startEditCalendarEvent('${escJs(ev.id)}')" title="클릭하여 시간·설명 수정"`}
-                          class="text-xs truncate ${isReadOnly ? 'font-medium text-[#2C2B28]' : 'cursor-pointer hover:underline'} ${ev.done ? 'text-[#99948B] opacity-65' : 'font-medium text-[#2C2B28]'}">${esc(ev.title)}</span>
+                        <div class="min-w-0 flex-1 ${isReadOnly ? '' : 'cursor-pointer'}" ${isReadOnly ? '' : `onclick="startEditCalendarEvent('${escJs(ev.id)}')" title="클릭하여 시간·설명 수정"`}>
+                          <div class="text-xs leading-snug break-words ${ev.done ? 'text-[#99948B] opacity-65' : 'font-semibold text-[#2C2B28]'}">${esc(ev.title)}</div>
+                          <div class="flex items-center flex-wrap gap-1.5 mt-0.5">
+                            <span class="text-[10px] font-medium text-[#6B6760] bg-[#EFECE4]/70 px-1.5 py-[1px] rounded">${timeLabel}</span>
+                            <span class="text-[10px] font-semibold px-1.5 py-[1px] rounded chip-${ev.category}">${badgeTxt || ev.category}</span>
+                          </div>
+                        </div>
                       </div>
-                      <div class="flex items-center gap-1 shrink-0">
-                        <span class="text-[10px] font-semibold px-1.5 py-[1px] rounded chip-${ev.category}">${badgeTxt || ev.category}</span>
-                        ${isReadOnly ? '' : `<button type="button" onclick="deleteCalendarEventDocked('${escJs(ev.id)}')" class="opacity-0 group-hover:opacity-100 text-[10.5px] text-[#C85A53] hover:bg-[#FCEAE8] px-1 rounded cursor-pointer">✕</button>`}
-                      </div>
-                    </div>
-                    <div class="pl-5 flex items-center justify-between gap-2">
-                      <span class="text-[10px] font-medium text-[#6B6760] bg-[#EFECE4]/80 px-1.5 py-[1px] rounded">${timeBadge}</span>
-                      ${!isReadOnly ? `<button type="button" onclick="startEditCalendarEvent('${escJs(ev.id)}')" class="opacity-0 group-hover:opacity-100 text-[10px] text-[#4A749C] hover:underline cursor-pointer">상세·수정</button>` : ''}
+                      ${isReadOnly ? '' : `<button type="button" onclick="deleteCalendarEventDocked('${escJs(ev.id)}')" class="opacity-60 group-hover:opacity-100 text-[10.5px] text-[#C85A53] hover:bg-[#FCEAE8] px-1 rounded cursor-pointer shrink-0">✕</button>`}
                     </div>
                     ${ev.description ? `
-                      <div ${isReadOnly ? '' : `onclick="startEditCalendarEvent('${escJs(ev.id)}')"`} class="ml-5 text-[11px] text-[#5E5A53] bg-white/80 border border-[#EFECE4] rounded px-2 py-1 whitespace-pre-line line-clamp-3 ${isReadOnly ? '' : 'cursor-pointer hover:border-[#D5CFC2]'}">${esc(ev.description)}</div>
+                      <div ${isReadOnly ? '' : `onclick="startEditCalendarEvent('${escJs(ev.id)}')"`}
+                        class="ml-5 text-[11px] text-[#5E5A53] bg-white/80 border border-[#EFECE4] rounded px-2 py-1 whitespace-pre-wrap break-words leading-snug ${isReadOnly ? '' : 'cursor-pointer'}">${esc(ev.description)}</div>
                     ` : ''}
                   </div>
                 `;
@@ -1302,33 +1373,34 @@
             }
           </div>
 
-          <!-- Quick Add Form (Time, Description, Recurrence) -->
-          <form onsubmit="addCalendarEventDocked(event, '${selDate}')" class="pt-2.5 border-t border-[#E5E0D5] space-y-2 shrink-0 max-h-[54%] overflow-y-auto paper-scroll pr-0.5">
+          <!-- Quick Add Form (Time + Description + Recurrence) -->
+          <form onsubmit="addCalendarEventDocked(event, '${selDate}')" class="pt-2.5 border-t border-[#E5E0D5] space-y-2 shrink-0 overflow-y-auto max-h-[55%] paper-scroll pr-0.5">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold text-[#6B6760]">일정 추가</span>
-              <button type="button" onclick="toggleDockedRecurrenceBox()" class="text-[10.5px] font-semibold text-[#4A749C] hover:underline cursor-pointer">반복 설정 ▾</button>
+              <button type="button" onclick="toggleDockRecurrenceBox()" class="text-[10.5px] font-semibold text-[#1E2D5A] hover:underline cursor-pointer">반복 설정 ▾</button>
             </div>
+
             <div class="flex gap-1.5">
-              <select id="dock-cal-cat" onchange="toggleCalendarAddLessonFields()" class="text-[11px] font-bold bg-[#F6F4EE] border border-[#E5E0D5] rounded-lg px-2 py-1.5 focus:outline-none shrink-0">
+              <select id="dock-cal-cat" onchange="toggleCalendarAddLessonFields()" class="text-[11px] font-bold bg-[#F6F4EE] border border-[#E5E0D5] rounded-lg px-2 py-1.5 focus:outline-none">
                 ${WRITABLE_CAL_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('')}
               </select>
               <input id="dock-cal-title" type="text" placeholder="일정 제목 입력..." class="flex-1 min-w-0 text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1E2D5A]" />
             </div>
 
-            <!-- Time Row (All-day toggle or Start ~ End Time) -->
-            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <label class="inline-flex items-center gap-1 text-[#4E4A43] cursor-pointer shrink-0">
-                <input id="dock-cal-allday" type="checkbox" checked onchange="toggleDockedAddAllDay()" class="w-3.5 h-3.5 accent-[#1E2D5A]" />
+            <!-- Time Controls (All-day vs Start~End) -->
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <label class="flex items-center gap-1 text-[11px] text-[#4E4A43] cursor-pointer shrink-0">
+                <input id="dock-cal-allday" type="checkbox" checked onchange="toggleDockCalAllDay()" class="w-3.5 h-3.5 accent-[#1E2D5A]" />
                 <span>종일</span>
               </label>
-              <div id="dock-cal-time-range" class="hidden items-center gap-1 flex-1 min-w-0">
-                <input id="dock-cal-time" type="time" value="09:00" onchange="syncDockedEndTime()" class="flex-1 min-w-0 bg-[#FCFBF7] border border-[#E5E0D5] rounded px-1.5 py-1 text-[11px]" />
-                <span class="text-[#8C867C]">~</span>
-                <input id="dock-cal-endtime" type="time" value="09:50" class="flex-1 min-w-0 bg-[#FCFBF7] border border-[#E5E0D5] rounded px-1.5 py-1 text-[11px]" />
+              <div id="dock-cal-time-wrap" class="hidden items-center gap-1 flex-1 min-w-0">
+                <input id="dock-cal-start" type="time" value="09:00" class="flex-1 min-w-0 text-[11px] bg-[#FCFBF7] border border-[#E5E0D5] rounded px-1.5 py-1" />
+                <span class="text-[10px] text-[#6B6760]">~</span>
+                <input id="dock-cal-end" type="time" value="09:50" class="flex-1 min-w-0 text-[11px] bg-[#FCFBF7] border border-[#E5E0D5] rounded px-1.5 py-1" />
               </div>
             </div>
 
-            <!-- Lesson-Only Fields -->
+            <!-- Lesson-specific fields -->
             <div id="dock-cal-lesson-fields" class="hidden p-2 rounded-lg bg-[#F6F4EE] border border-[#E5E0D5] space-y-1.5">
               <div class="grid grid-cols-2 gap-1.5">
                 <input id="dock-cal-subj" type="text" placeholder="과목(세계사)" class="text-[11px] bg-white border border-[#E5E0D5] rounded px-2 py-1" />
@@ -1336,41 +1408,32 @@
               </div>
               <label class="flex items-center gap-1.5 text-[11px] text-[#4E4A43] cursor-pointer">
                 <input id="dock-cal-studyhall" type="checkbox" class="w-3.5 h-3.5 accent-[#1E2D5A]" />
-                <span>면학(자습) — 차시 제외</span>
+                <span>면학·자습 — 차시 제외 (제목에 '시험' 포함 시에도 자동 제외)</span>
               </label>
             </div>
 
-            <!-- Google Calendar Description Input -->
-            <textarea id="dock-cal-desc" rows="2" placeholder="설명 (구글 캘린더 메모, 장소, 준비물 등)..."
-              class="w-full text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 py-1.5 resize-none focus:outline-none focus:border-[#1E2D5A]"></textarea>
+            <!-- Google Calendar Description -->
+            <textarea id="dock-cal-desc" rows="2" placeholder="설명(메모) 입력 (구글 캘린더 동기화)..." class="w-full resize-none text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1E2D5A]"></textarea>
 
-            <!-- Recurrence Settings Box -->
-            <div id="dock-cal-repeat-box" class="hidden p-2.5 rounded-lg bg-[#F6F4EE] border border-[#E5E0D5] space-y-2 text-[11px]">
+            <!-- Collapsible Recurrence Panel -->
+            <div id="dock-cal-recurrence-box" class="hidden p-2.5 rounded-lg bg-[#F6F4EE] border border-[#E5E0D5] space-y-2">
               <div class="flex items-center gap-1.5">
-                <span class="font-bold text-[#6B6760] shrink-0">반복</span>
-                <select id="dock-cal-repeat-freq" onchange="updateDockedRepeatUi('${selDate}')" class="flex-1 bg-white border border-[#E5E0D5] rounded px-2 py-1 font-semibold text-[#1E2D5A]">
-                  <option value="none">반복 안함</option>
+                <select id="dock-rec-freq" onchange="updateDockRecurrenceUI()" class="text-[11px] font-bold bg-white border border-[#E5E0D5] rounded px-2 py-1">
+                  <option value="none">반복 안 함</option>
                   <option value="weekly">매주 반복</option>
                   <option value="daily">매일 반복</option>
                   <option value="monthly">매월 반복</option>
                 </select>
-              </div>
-              <div id="dock-cal-repeat-weekdays" class="hidden flex items-center justify-between gap-1">
-                ${dows.map((d, idx) => `
-                  <button type="button" data-dow="${idx}" data-active="${idx === selDowIdx ? 'true' : 'false'}"
-                    onclick="toggleDockedRepeatWeekday(this, '${selDate}')"
-                    class="w-7 h-7 rounded-md text-[11px] font-bold border transition-colors cursor-pointer ${idx === selDowIdx ? 'bg-[#1E2D5A] text-white border-[#1E2D5A]' : 'bg-white text-[#5E5A53] border-[#E5E0D5] hover:bg-[#EFECE4]'}">
-                    ${d.name}
-                  </button>
-                `).join('')}
-              </div>
-              <div id="dock-cal-repeat-range" class="hidden space-y-1">
-                <div class="flex items-center gap-1">
-                  <input id="dock-cal-repeat-start" type="date" value="${selDate}" onchange="updateDockedRepeatPreview()" class="flex-1 min-w-0 bg-white border border-[#E5E0D5] rounded px-1.5 py-1 text-[10.5px]" />
-                  <span class="text-[#8C867C]">~</span>
-                  <input id="dock-cal-repeat-until" type="date" value="${defaultUntil}" onchange="updateDockedRepeatPreview()" class="flex-1 min-w-0 bg-white border border-[#E5E0D5] rounded px-1.5 py-1 text-[10.5px]" />
+                <div id="dock-rec-until-wrap" class="hidden items-center gap-1 flex-1 min-w-0">
+                  <span class="text-[10.5px] text-[#6B6760] shrink-0">~</span>
+                  <input id="dock-rec-until" type="date" value="${defaultUntil}" min="${selDate}" class="flex-1 min-w-0 text-[11px] bg-white border border-[#E5E0D5] rounded px-1.5 py-1" />
                 </div>
-                <div id="dock-cal-repeat-preview" class="text-[10.5px] font-semibold text-[#1E2D5A] text-right"></div>
+              </div>
+              <div id="dock-rec-weekdays" class="hidden flex items-center justify-between gap-1">
+                ${weekdayLabels.map((lbl, idx) => `
+                  <button type="button" data-wd="${idx}" onclick="toggleDockRecWeekday(${idx})"
+                    class="dock-wd-btn flex-1 py-1 rounded text-[10.5px] font-bold border cursor-pointer transition-colors ${dockRecWeekdays.has(idx) ? 'bg-[#1E2D5A] text-white border-[#1E2D5A]' : 'bg-white text-[#5E5A53] border-[#E5E0D5]'}">${lbl}</button>
+                `).join('')}
               </div>
             </div>
 
@@ -1380,9 +1443,9 @@
       ` : '';
 
       return `
-        <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3 pb-2.5 sm:pb-3 mb-2.5 sm:mb-3 border-b border-[#E5E0D5] shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-[#E5E0D5] shrink-0">
           <div class="flex items-center gap-2 sm:gap-3">
-            <h2 class="text-lg sm:text-xl font-bold text-[#1E2D5A] tracking-tight">${year}년 ${month + 1}월</h2>
+            <h2 class="text-xl font-bold text-[#1E2D5A] tracking-tight">${year}년 ${month + 1}월</h2>
             <div class="flex items-center gap-1">
               <button type="button" onclick="changeMonth(-1)" class="px-2 sm:px-2.5 py-1 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#F6F4EE] text-xs font-medium text-[#2C2B28] cursor-pointer">&lt; 지난달</button>
               <button type="button" onclick="goTodayMonth()" class="px-2 sm:px-2.5 py-1 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#F6F4EE] text-xs font-medium text-[#2C2B28] cursor-pointer">오늘</button>
@@ -1390,7 +1453,7 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-1 sm:gap-1.5 text-[10.5px] sm:text-[11px]">
+          <div class="flex flex-wrap items-center gap-1 text-[10.5px] sm:text-[11px]">
             ${Object.entries(CATEGORY_TO_GCAL).map(([cat, gcal]) => `
               <span class="px-1.5 sm:px-2 py-0.5 rounded font-medium chip-${cat}" title="Google Calendar: ${gcal}">${cat}</span>
             `).join('')}
@@ -1428,7 +1491,13 @@
     }
 
     function selectCalendarDate(dateStr) {
-      state.selectedCalendarDate = (state.selectedCalendarDate === dateStr) ? null : dateStr;
+      if (state.selectedCalendarDate === dateStr) {
+        state.selectedCalendarDate = null;
+      } else {
+        state.selectedCalendarDate = dateStr;
+        const [y, m, d] = dateStr.split('-').map(Number);
+        dockRecWeekdays = new Set([new Date(y, m - 1, d).getDay()]);
+      }
       state.editingCalendarEventId = null;
       renderAll();
     }
@@ -1444,17 +1513,19 @@
       const lessonFields = document.getElementById('dock-cal-lesson-fields');
       const titleInp = document.getElementById('dock-cal-title');
       const allDayChk = document.getElementById('dock-cal-allday');
-      const startInp = document.getElementById('dock-cal-time');
-      const endInp = document.getElementById('dock-cal-endtime');
       if (!catEl || !lessonFields || !titleInp) return;
       if (catEl.value === '수업·면학') {
         lessonFields.classList.remove('hidden');
         titleInp.placeholder = '비워두면 과목·학급으로 자동 생성';
-        if (allDayChk && allDayChk.checked) {
+        if (allDayChk) {
           allDayChk.checked = false;
-          if (startInp) startInp.value = '08:40';
-          if (endInp) endInp.value = '09:30';
-          toggleDockedAddAllDay();
+          toggleDockCalAllDay();
+        }
+        const stEl = document.getElementById('dock-cal-start');
+        const enEl = document.getElementById('dock-cal-end');
+        if (stEl && stEl.value === '09:00') {
+          stEl.value = '08:40';
+          if (enEl) enEl.value = '09:30';
         }
       } else {
         lessonFields.classList.add('hidden');
@@ -1462,102 +1533,66 @@
       }
     }
 
-    function toggleDockedAddAllDay() {
-      const allDayChk = document.getElementById('dock-cal-allday');
-      const rangeBox = document.getElementById('dock-cal-time-range');
-      if (!allDayChk || !rangeBox) return;
-      if (allDayChk.checked) {
-        rangeBox.classList.add('hidden');
-        rangeBox.classList.remove('flex');
-      } else {
-        rangeBox.classList.remove('hidden');
-        rangeBox.classList.add('flex');
-      }
-    }
-
-    function syncDockedEndTime() {
-      const startEl = document.getElementById('dock-cal-time');
-      const endEl = document.getElementById('dock-cal-endtime');
-      if (!startEl || !endEl || !startEl.value) return;
-      if (!endEl.value || endEl.value <= startEl.value) {
-        endEl.value = addMinutesToTimeStr(startEl.value, 50);
-      }
-    }
-
-    function toggleEditEventAllDay(evId) {
-      const chk = document.getElementById(`cal-edit-allday-${evId}`);
-      const box = document.getElementById(`cal-edit-times-${evId}`);
-      if (!chk || !box) return;
+    function toggleDockCalAllDay() {
+      const chk = document.getElementById('dock-cal-allday');
+      const wrap = document.getElementById('dock-cal-time-wrap');
+      if (!chk || !wrap) return;
       if (chk.checked) {
-        box.classList.add('hidden');
-        box.classList.remove('flex');
+        wrap.classList.add('hidden');
+        wrap.classList.remove('flex');
       } else {
-        box.classList.remove('hidden');
-        box.classList.add('flex');
+        wrap.classList.remove('hidden');
+        wrap.classList.add('flex');
       }
     }
 
-    function toggleDockedRecurrenceBox() {
-      const box = document.getElementById('dock-cal-repeat-box');
+    function toggleCalEditAllDay(id) {
+      const chk = document.getElementById(`cal-edit-allday-${id}`);
+      const wrap = document.getElementById(`cal-edit-times-${id}`);
+      if (!chk || !wrap) return;
+      if (chk.checked) {
+        wrap.classList.add('hidden');
+        wrap.classList.remove('flex');
+      } else {
+        wrap.classList.remove('hidden');
+        wrap.classList.add('flex');
+      }
+    }
+
+    function toggleDockRecurrenceBox() {
+      const box = document.getElementById('dock-cal-recurrence-box');
       if (!box) return;
       box.classList.toggle('hidden');
     }
 
-    function updateDockedRepeatUi(selDate) {
-      const freq = document.getElementById('dock-cal-repeat-freq')?.value || 'none';
-      const dowBox = document.getElementById('dock-cal-repeat-weekdays');
-      const rangeBox = document.getElementById('dock-cal-repeat-range');
-      if (!dowBox || !rangeBox) return;
+    function updateDockRecurrenceUI() {
+      const freq = document.getElementById('dock-rec-freq')?.value || 'none';
+      const untilWrap = document.getElementById('dock-rec-until-wrap');
+      const wdWrap = document.getElementById('dock-rec-weekdays');
+      if (untilWrap) {
+        if (freq === 'none') { untilWrap.classList.add('hidden'); untilWrap.classList.remove('flex'); }
+        else { untilWrap.classList.remove('hidden'); untilWrap.classList.add('flex'); }
+      }
+      if (wdWrap) {
+        if (freq === 'weekly') { wdWrap.classList.remove('hidden'); wdWrap.classList.add('flex'); }
+        else { wdWrap.classList.add('hidden'); wdWrap.classList.remove('flex'); }
+      }
+    }
 
-      if (freq === 'none') {
-        dowBox.classList.add('hidden');
-        rangeBox.classList.add('hidden');
+    function toggleDockRecWeekday(dayIdx) {
+      if (dockRecWeekdays.has(dayIdx)) {
+        if (dockRecWeekdays.size > 1) dockRecWeekdays.delete(dayIdx);
       } else {
-        rangeBox.classList.remove('hidden');
-        if (freq === 'weekly') dowBox.classList.remove('hidden');
-        else dowBox.classList.add('hidden');
-        updateDockedRepeatPreview();
+        dockRecWeekdays.add(dayIdx);
       }
-    }
-
-    function toggleDockedRepeatWeekday(btn, selDate) {
-      const isActive = btn.getAttribute('data-active') === 'true';
-      const next = !isActive;
-      btn.setAttribute('data-active', next ? 'true' : 'false');
-      if (next) {
-        btn.className = 'w-7 h-7 rounded-md text-[11px] font-bold border transition-colors cursor-pointer bg-[#1E2D5A] text-white border-[#1E2D5A]';
-      } else {
-        btn.className = 'w-7 h-7 rounded-md text-[11px] font-bold border transition-colors cursor-pointer bg-white text-[#5E5A53] border-[#E5E0D5] hover:bg-[#EFECE4]';
-      }
-      updateDockedRepeatPreview();
-    }
-
-    function getDockedRecurrenceConfig(defaultStartDate) {
-      const freq = document.getElementById('dock-cal-repeat-freq')?.value || 'none';
-      if (freq === 'none') return { startDate: defaultStartDate, recurrence: null };
-      const startDate = document.getElementById('dock-cal-repeat-start')?.value || defaultStartDate;
-      const until = document.getElementById('dock-cal-repeat-until')?.value || defaultStartDate;
-      const weekdays = Array.from(document.querySelectorAll('#dock-cal-repeat-weekdays button[data-active="true"]'))
-        .map(b => Number(b.getAttribute('data-dow')));
-      return {
-        startDate,
-        recurrence: { freq, weekdays, until }
-      };
-    }
-
-    function updateDockedRepeatPreview() {
-      const previewEl = document.getElementById('dock-cal-repeat-preview');
-      if (!previewEl) return;
-      const startVal = document.getElementById('dock-cal-repeat-start')?.value || state.selectedCalendarDate || TODAY_STR;
-      const { startDate, recurrence } = getDockedRecurrenceConfig(startVal);
-      if (!recurrence) {
-        previewEl.textContent = '';
-        return;
-      }
-      const list = generateRecurrenceDatesLocal(startDate, recurrence);
-      previewEl.textContent = list.length >= 100
-        ? `최대 100회까지 일괄 등록됩니다 (${list[0]} ~ ${list[list.length - 1]})`
-        : `총 ${list.length}회 반복 등록 예정`;
+      document.querySelectorAll('.dock-wd-btn').forEach(btn => {
+        const idx = Number(btn.getAttribute('data-wd'));
+        if (dockRecWeekdays.has(idx)) {
+          btn.className = 'dock-wd-btn flex-1 py-1 rounded text-[10.5px] font-bold border cursor-pointer transition-colors bg-[#1E2D5A] text-white border-[#1E2D5A]';
+        } else {
+          btn.className = 'dock-wd-btn flex-1 py-1 rounded text-[10.5px] font-bold border cursor-pointer transition-colors bg-white text-[#5E5A53] border-[#E5E0D5]';
+        }
+      });
     }
 
     async function addCalendarEventDocked(e, dateStr) {
@@ -1565,50 +1600,57 @@
       const cat = document.getElementById('dock-cal-cat').value;
       const rawTitle = document.getElementById('dock-cal-title').value.trim();
       const isAllDay = document.getElementById('dock-cal-allday')?.checked ?? true;
-      const startTime = isAllDay ? '' : (document.getElementById('dock-cal-time')?.value || '09:00');
-      const rawEnd = isAllDay ? '' : (document.getElementById('dock-cal-endtime')?.value || '');
-      const endTime = startTime ? ((rawEnd && rawEnd > startTime) ? rawEnd : addMinutesToTimeStr(startTime, 50)) : '';
+      const startTime = isAllDay ? '' : (document.getElementById('dock-cal-start')?.value || '09:00');
+      const endTime = isAllDay ? '' : (document.getElementById('dock-cal-end')?.value || addMinutesToTimeStr(startTime, 50));
       const description = (document.getElementById('dock-cal-desc')?.value || '').trim();
-      const { startDate, recurrence } = getDockedRecurrenceConfig(dateStr);
+
+      const recFreq = document.getElementById('dock-rec-freq')?.value || 'none';
+      const recUntil = document.getElementById('dock-rec-until')?.value || '';
+      const recurrence = (recFreq !== 'none' && recUntil && recUntil >= dateStr)
+        ? { freq: recFreq, until: recUntil, weekdays: Array.from(dockRecWeekdays) }
+        : null;
 
       let title = rawTitle;
-      let subject = '';
-      let className = '';
-      let isStudyHall = false;
+      let lessonFields = {};
 
       if (cat === '수업·면학') {
-        subject = document.getElementById('dock-cal-subj').value.trim();
-        className = document.getElementById('dock-cal-cls').value.trim();
-        isStudyHall = document.getElementById('dock-cal-studyhall').checked;
-        title = rawTitle || `${subject || '수업'} ${className}${isStudyHall ? ' (면학)' : ''}`.trim();
-        if (!subject && title) subject = title.split(/\s+/)[0];
+        const subject = document.getElementById('dock-cal-subj').value.trim();
+        const className = document.getElementById('dock-cal-cls').value.trim();
+        const isStudyHall = document.getElementById('dock-cal-studyhall').checked || rawTitle.includes('면학') || rawTitle.includes('자습') || subject.includes('면학') || subject.includes('자습');
+        const isExam = rawTitle.includes('시험') || subject.includes('시험');
+        title = rawTitle || `${subject || '수업'} ${className}${isStudyHall && !subject.includes('면학') && !subject.includes('자습') ? ' (면학)' : ''}`.trim();
+        if (!title) return;
+        lessonFields = {
+          subject: subject || title.split(/\s+/)[0],
+          className,
+          isStudyHall,
+          isExam,
+        };
+      } else {
+        if (!title) return;
       }
 
-      if (!title) return;
+      const targetDates = generateRecurrenceDatesLocal(dateStr, recurrence);
+      const baseTs = Date.now();
+      const tempIds = [];
 
-      const targetDates = generateRecurrenceDatesLocal(startDate, recurrence);
-      const baseId = Date.now();
-      const tempEvents = targetDates.map((d, idx) => {
-        const item = {
-          id: `temp-ev-${baseId}-${idx}`,
-          date: d,
+      targetDates.forEach((dStr, idx) => {
+        const tempId = `temp-ev-${baseTs}-${idx}`;
+        tempIds.push(tempId);
+        state.events.push({
+          id: tempId,
+          date: dStr,
           startTime,
           endTime,
           title,
           description,
           category: cat,
           gcal: CATEGORY_TO_GCAL[cat] || '기본',
-          done: false
-        };
-        if (cat === '수업·면학') {
-          item.subject = subject;
-          item.className = className;
-          item.isStudyHall = isStudyHall;
-        }
-        return item;
+          done: false,
+          ...lessonFields
+        });
       });
 
-      state.events.push(...tempEvents);
       saveState(targetDates.length > 1 ? `반복 일정 ${targetDates.length}건이 저장되었습니다` : '일정이 저장되었습니다');
       renderAll();
 
@@ -1616,7 +1658,7 @@
         try {
           const res = await callGasApi('createCalendarEvent', {
             category: cat,
-            date: startDate,
+            date: dateStr,
             startTime,
             endTime,
             title,
@@ -1624,10 +1666,9 @@
             recurrence,
             done: false
           });
-          const tempIds = new Set(tempEvents.map(ev => ev.id));
-          state.events = state.events.filter(ev => !tempIds.has(ev.id));
-          const serverEvents = Array.isArray(res?.createdEvents) ? res.createdEvents : (res ? [res] : []);
-          state.events.push(...serverEvents);
+          const createdList = Array.isArray(res?.createdEvents) ? res.createdEvents : (res ? [res] : []);
+          state.events = state.events.filter(ev => !tempIds.includes(ev.id));
+          createdList.forEach(item => state.events.push(item));
           saveState();
           renderAll();
         } catch (err) {
@@ -1692,8 +1733,7 @@
 
       const isAllDay = allDayEl ? allDayEl.checked : !ev.startTime;
       const nextStart = isAllDay ? '' : (startEl?.value || '09:00');
-      const rawEnd = isAllDay ? '' : (endEl?.value || '');
-      const nextEnd = nextStart ? ((rawEnd && rawEnd > nextStart) ? rawEnd : addMinutesToTimeStr(nextStart, 50)) : '';
+      const nextEnd = isAllDay ? '' : (endEl?.value || addMinutesToTimeStr(nextStart, 50));
       const nextDesc = descEl ? descEl.value.trim() : (ev.description || '');
 
       ev.title = nextTitle;
@@ -1702,11 +1742,15 @@
       ev.description = nextDesc;
 
       if (ev.category === '수업·면학') {
-        const cleaned = nextTitle.replace(/\(면학\)/g, '').replace(/면학/g, '').trim();
-        const parts = cleaned.split(/\s+/);
+        const cleaned = nextTitle
+          .replace(/\(\s*(면학|자습|시험)\s*\)/g, '')
+          .replace(/(면학|자습|시험)/g, '')
+          .trim();
+        const parts = (cleaned || nextTitle).split(/\s+/);
         ev.subject = parts[0] || '';
         ev.className = parts[1] || '';
-        ev.isStudyHall = nextTitle.includes('면학');
+        ev.isStudyHall = nextTitle.includes('면학') || nextTitle.includes('자습');
+        ev.isExam = nextTitle.includes('시험');
       }
 
       let linkedTask = null;
@@ -1714,6 +1758,7 @@
         linkedTask = state.workTasks.find(t => t.id === ev.workTaskId);
         if (linkedTask) linkedTask.title = ev.title;
       }
+
       state.editingCalendarEventId = null;
       saveState('일정이 수정되었습니다');
       renderAll();
@@ -1722,18 +1767,18 @@
         try {
           if (linkedTask) {
             await callGasApi('updateWorkTask', linkedTask);
-          }
-          if (ev.gcalEventId) {
+          } else if (ev.gcalEventId) {
             await callGasApi('updateCalendarEvent', {
               calendarId: ev.calendarId,
               gcalEventId: ev.gcalEventId,
               category: ev.category,
               date: ev.date,
+              isAllDay,
               startTime: nextStart,
               endTime: nextEnd,
-              isAllDay,
               title: ev.title,
-              description: nextDesc
+              description: ev.description,
+              done: ev.done
             });
           }
         } catch (err) {
@@ -1778,7 +1823,7 @@
     }
 
     // =========================================================================
-    // 7. TAB 2: 수업 (Left: Timetable + Compact Academic/FreeMemo + Link Boxes / Right: Curriculum & Reflection)
+    // 7. TAB 2: 수업 (Timetable w/ Long-press Color + Expanded Academic/Memo + Compact Link Bar)
     // =========================================================================
     function renderLesson() {
       const sessionMap = computeLessonSessions();
@@ -1787,12 +1832,12 @@
       const weekStartStr = monToFri[0].date;
       const weekEndStr = monToFri[4].date;
 
-      // Upcoming academic events from current viewed week Monday (compact single-line list)
+      // Upcoming academic events (compact 1-line list)
       const academicEvents = state.events
         .filter(e => e.category === '학사일정' && e.date >= weekStartStr)
         .slice()
         .sort((a, b) => a.date.localeCompare(b.date))
-        .slice(0, 12);
+        .slice(0, 7);
 
       const gridMap = {};
       PERIOD_SLOTS.forEach(s => { gridMap[s.period] = [[], [], [], [], []]; });
@@ -1848,9 +1893,9 @@
         ? state.events.find(x => x.id === state.selectedLessonEventId)
         : null;
       const selectedSlotMeta = selectedSlotEv ? (sessionMap[selectedSlotEv.id] || null) : null;
+      const links = Array.isArray(state.lessonLinks) ? state.lessonLinks : [];
 
-      // LEFT: 시간표 + Bottom Split (Top-Left: Compact Academic Schedule / Top-Right: Free Memo / Bottom: Link Boxes)
-      const lessonLinks = Array.isArray(state.lessonLinks) ? state.lessonLinks : [];
+      // LEFT: Timetable + Bottom 3-Way (Top Expanded: Academic Events + Scratchpad / Bottom Compact: 1-Row Link Bar)
       const left = `
         <div class="lg:h-full flex flex-col space-y-2.5 lg:overflow-hidden">
           <div class="pb-2 border-b border-[#E5E0D5] flex items-center justify-between gap-2 shrink-0">
@@ -1862,8 +1907,8 @@
             </div>
           </div>
 
-          <div class="bg-white border border-[#E5E0D5] rounded-xl p-2 shrink-0">
-            <table class="w-full text-[11px] border-collapse table-fixed">
+          <div class="bg-white border border-[#E5E0D5] rounded-xl p-2 shrink-0 overflow-x-auto">
+            <table class="w-full text-[11px] border-collapse table-fixed min-w-[340px]">
               <thead>
                 <tr class="border-b border-[#E5E0D5] text-[#6B6760]">
                   <th class="py-1 w-11 text-center font-semibold">교시</th>
@@ -1887,12 +1932,27 @@
                             : `<div class="space-y-0.5">
                                 ${items.map(ev => {
                                   const meta = sessionMap[ev.id] || {};
+                                  const subjKey = meta.subject || (ev.title || '').split(/\s+/)[0] || '';
                                   const labelMain = meta.subject ? `${meta.subject} ${meta.className || ''}`.trim() : ev.title;
+                                  let displayLabel = labelMain;
+                                  if (meta.isExam || meta.isStudyHall || meta.isFreePeriod) {
+                                    displayLabel = ev.title || labelMain;
+                                    if (meta.isStudyHall && !displayLabel.includes('면학') && !displayLabel.includes('자습')) {
+                                      displayLabel += ' (면학)';
+                                    }
+                                  }
                                   const isSlotSelected = state.selectedLessonEventId === ev.id;
                                   return `
-                                    <button type="button" onclick="handleLessonSlotClick('${escJs(ev.id)}')"
-                                      class="w-full px-1 py-0.5 rounded text-center cursor-pointer hover:opacity-85 transition-all leading-tight ${subjectClass(ev.title)} ${isSlotSelected ? 'ring-2 ring-[#1E2D5A]' : ''}">
-                                      <div class="text-[10px] font-bold truncate">${esc(labelMain)}${meta.isStudyHall ? ' (면학)' : ''}</div>
+                                    <button type="button"
+                                      onpointerdown="handleLessonSlotPointerDown(event, '${escJs(subjKey)}')"
+                                      onpointerup="handleLessonSlotPointerEnd()"
+                                      onpointerleave="handleLessonSlotPointerEnd()"
+                                      onpointercancel="handleLessonSlotPointerEnd()"
+                                      onclick="handleLessonSlotClick('${escJs(ev.id)}')"
+                                      oncontextmenu="event.preventDefault(); openSubjectColorModal('${escJs(subjKey)}')"
+                                      title="${esc(displayLabel + ' — 클릭: 진도·성찰 / 꾹 누르기(우클릭): 과목 색상 변경')}"
+                                      class="link-box-btn w-full px-1 py-0.5 rounded text-center cursor-pointer hover:opacity-85 transition-all leading-tight ${subjectClass(ev.title, subjKey)} ${isSlotSelected ? 'ring-2 ring-[#1E2D5A]' : ''}">
+                                      <div class="text-[10px] font-bold truncate">${esc(displayLabel)}</div>
                                       ${meta.session ? `<div class="text-[9.5px] opacity-80 font-medium">${meta.session}차시</div>` : ''}
                                     </button>
                                   `;
@@ -1924,57 +1984,52 @@
             ` : ''}
           </div>
 
-          <!-- Left-Bottom: 2-Tier Compact Workspace -->
-          <div class="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-            <!-- Row 1 (2/3 height, 50:50 width): Left Academic Schedule (1-line compact) | Right Free Memo -->
-            <div class="h-[146px] sm:h-[142px] shrink-0 grid grid-cols-1 sm:grid-cols-2 gap-2 overflow-hidden">
-              <!-- Top-Left: Compact Single-Line Academic Schedule -->
+          <!-- Left-Bottom: Reversed Ratio -> Top Expanded (Academic Events + Scratchpad) & Bottom Compact (Quick Links Bar) -->
+          <div class="flex-1 min-h-[210px] lg:min-h-0 flex flex-col gap-2 overflow-hidden">
+            <!-- Top Expanded Row: Left Half (1-line Academic Events) + Right Half (Free Scratchpad) -->
+            <div class="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 gap-2 overflow-hidden">
+              <!-- Left Half: Compact 1-Line Academic Events -->
               <div class="bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-col gap-1 overflow-y-auto paper-scroll">
                 ${academicEvents.length === 0
-                  ? `<div class="flex-1 flex items-center justify-center text-[11px] text-[#99948B]">예정된 학사 일정이 없습니다.</div>`
+                  ? `<div class="flex-1 flex items-center justify-center text-[11px] text-[#99948B]">예정된 학사일정 없음</div>`
                   : academicEvents.map(ev => `
-                    <div class="flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#F6F4EE] border-l-2 border-[#4A749C] shrink-0 text-[11px] leading-tight" title="${esc(ev.date + ' · ' + ev.title)}">
-                      <span class="font-bold text-[#1E2D5A] shrink-0">${ev.date.slice(5)}</span>
-                      <span class="text-[#2C2B28] truncate">${esc(ev.title)}</span>
+                    <div class="flex items-center gap-1.5 text-[11px] px-2 py-1 rounded-md bg-[#F6F4EE] shrink-0" title="${esc(ev.date + ' · ' + ev.title)}">
+                      <span class="text-[10px] font-bold text-[#1E2D5A] shrink-0">${ev.date.slice(5)}</span>
+                      <span class="font-medium text-[#2C2B28] truncate flex-1">${esc(ev.title)}</span>
                     </div>
                   `).join('')
                 }
               </div>
 
-              <!-- Top-Right: Lesson Free Memo -->
+              <!-- Right Half: Lesson Free Scratchpad -->
               <div class="bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-col overflow-hidden">
                 <textarea
                   oninput="updateStateText('lessonScratchpad', this.value)"
-                  placeholder="수업 관련 자유 메모..."
-                  class="flex-1 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(state.lessonScratchpad || '')}</textarea>
+                  placeholder="수업 관련 간단 메모..."
+                  class="flex-1 w-full h-full resize-none text-xs leading-snug bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(state.lessonScratchpad || '')}</textarea>
               </div>
             </div>
 
-            <!-- Row 2 (Bottom): Quick Link Boxes (Tap to open, Long-press or Right-click to edit) -->
-            <div class="flex-1 min-h-[76px] bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-col justify-center overflow-y-auto paper-scroll">
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                ${lessonLinks.map(link => {
-                  const hasUrl = Boolean(link.url && link.url.trim());
-                  return `
-                    <button type="button"
-                      onpointerdown="handleLessonLinkPointerDown(event, '${escJs(link.id)}')"
-                      onpointerup="handleLessonLinkPointerEnd()"
-                      onpointerleave="handleLessonLinkPointerEnd()"
-                      onpointercancel="handleLessonLinkPointerEnd()"
-                      onclick="handleLessonLinkClick(event, '${escJs(link.id)}')"
-                      oncontextmenu="event.preventDefault(); openEditLessonLinkModal('${escJs(link.id)}')"
-                      title="${hasUrl ? esc(link.name + ' (' + link.url + ')\n한 번 누르기: 이동 / 꾹 누르기: 수정') : '눌러서 이름과 URL 설정'}"
-                      class="link-box-btn h-10 px-2.5 rounded-lg border flex items-center justify-between gap-1 text-left cursor-pointer ${hasUrl ? 'bg-[#FCFBF7] hover:bg-[#EEF3FA] border-[#E5E0D5] hover:border-[#1E2D5A]/45 text-[#1E2D5A]' : 'bg-[#F6F4EE]/70 hover:bg-[#F2EFE8] border-dashed border-[#D5CFC2] text-[#6B6760]'}">
-                      <span class="text-[11px] font-bold truncate">${esc(link.name || '새 링크')}</span>
-                      <span class="text-[10px] opacity-60 shrink-0">${hasUrl ? '↗' : '✎'}</span>
-                    </button>
-                  `;
-                }).join('')}
-                <button type="button" onclick="addLessonLinkBox()" title="새 링크 박스 추가"
-                  class="h-10 px-2 rounded-lg border border-dashed border-[#D5CFC2] bg-[#FAF9F5] hover:bg-[#F2EFE8] text-[#8C867C] hover:text-[#1E2D5A] text-xs font-bold flex items-center justify-center cursor-pointer">
-                  + 링크
+            <!-- Bottom Compact Row: Quick Links Bar (Click to open / Long-press or Right-click to edit) -->
+            <div class="shrink-0 bg-white border border-[#E5E0D5] rounded-xl px-2 py-1.5 flex items-center gap-1.5 overflow-x-auto paper-scroll">
+              ${links.map(lnk => `
+                <button type="button"
+                  onpointerdown="handleLinkPointerDown(event, '${escJs(lnk.id)}')"
+                  onpointerup="handleLinkPointerEnd()"
+                  onpointerleave="handleLinkPointerEnd()"
+                  onpointercancel="handleLinkPointerEnd()"
+                  onclick="handleLinkClick(event, '${escJs(lnk.id)}')"
+                  oncontextmenu="event.preventDefault(); openLessonLinkModal('${escJs(lnk.id)}')"
+                  title="${esc(lnk.name + (lnk.url ? ' (' + lnk.url + ')' : '') + ' — 클릭: 이동 / 꾹 누르기(우클릭): 편집')}"
+                  class="link-box-btn px-2.5 py-1 rounded-lg border border-[#E5E0D5] bg-[#FCFBF7] hover:bg-[#EEF3FA] hover:border-[#1E2D5A]/45 text-[11px] font-semibold text-[#1E2D5A] transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1">
+                  <span>${esc(lnk.name)}</span>
+                  <span class="text-[9.5px] text-[#8C867C]">↗</span>
                 </button>
-              </div>
+              `).join('')}
+              <button type="button" onclick="openLessonLinkModal(null)" title="새 관련 링크 추가"
+                class="px-2 py-1 rounded-lg border border-dashed border-[#D5CFC2] bg-[#FAF9F5] hover:bg-[#F2EFE8] text-[11px] font-semibold text-[#6B6760] cursor-pointer whitespace-nowrap shrink-0">
+                + 링크
+              </button>
             </div>
           </div>
         </div>
@@ -1992,7 +2047,7 @@
 
             ${selectedSlotEv ? `
               <div class="bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="text-[11px] font-bold text-[#6B6760]">${selectedSlotEv.date.slice(5)} ${selectedSlotMeta?.period || ''}</span>
                   <input id="slot-inline-subj" type="text" value="${esc(selectedSlotMeta?.subject || '')}" class="w-20 bg-[#FCFBF7] border border-[#E5E0D5] rounded px-2 py-1 text-xs" />
                   <input id="slot-inline-cls" type="text" value="${esc(selectedSlotMeta?.className || '')}" class="w-16 bg-[#FCFBF7] border border-[#E5E0D5] rounded px-2 py-1 text-xs" />
@@ -2021,9 +2076,9 @@
         `;
       } else {
         right = `
-          <div class="lg:h-full flex flex-col space-y-3 lg:overflow-hidden">
+          <div class="min-h-[540px] lg:min-h-0 lg:h-full flex flex-col space-y-3 overflow-hidden">
             <!-- Top 50%: 전체 진도표 -->
-            <div class="h-[320px] lg:h-auto lg:flex-1 min-h-0 flex flex-col space-y-2 overflow-hidden">
+            <div class="flex-1 min-h-[240px] lg:min-h-0 flex flex-col space-y-2 overflow-hidden">
               <div class="pb-2 border-b border-[#E5E0D5] flex items-center justify-between gap-2 shrink-0">
                 <div class="flex items-center gap-2">
                   <h2 class="text-base font-bold text-[#1E2D5A]">전체 진도표</h2>
@@ -2090,7 +2145,7 @@
             </div>
 
             <!-- Bottom 50%: 차시별 성찰 노트 -->
-            <div class="min-h-[260px] lg:min-h-0 lg:flex-1 bg-white border border-[#E5E0D5] rounded-xl p-3.5 flex flex-col space-y-2.5 overflow-hidden">
+            <div class="flex-1 min-h-[240px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3.5 flex flex-col space-y-2.5 overflow-hidden">
               <div class="flex items-center justify-between gap-2 shrink-0">
                 <div class="flex items-center gap-2 min-w-0">
                   <span class="text-xs font-bold text-[#1E2D5A] shrink-0">${esc(activeSubj)} · ${activeSession}차시 성찰</span>
@@ -2101,7 +2156,7 @@
 
               ${selectedSlotEv && selectedSlotMeta?.subject === activeSubj ? `
                 <div class="p-2 rounded-lg bg-[#F6F4EE] border border-[#EFECE4] flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
-                  <div class="flex items-center gap-1.5">
+                  <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="text-[11px] font-bold text-[#6B6760]">${selectedSlotEv.date.slice(5)} ${selectedSlotMeta?.period || ''}</span>
                     <input id="slot-inline-subj" type="text" value="${esc(selectedSlotMeta?.subject || '')}" class="w-20 bg-white border border-[#E5E0D5] rounded px-2 py-0.5 text-xs" />
                     <input id="slot-inline-cls" type="text" value="${esc(selectedSlotMeta?.className || '')}" class="w-16 bg-white border border-[#E5E0D5] rounded px-2 py-0.5 text-xs" />
@@ -2117,7 +2172,7 @@
                 </div>
               ` : ''}
 
-              <div class="flex-1 min-h-0 grid grid-cols-2 gap-2.5 overflow-hidden">
+              <div class="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 gap-2.5 overflow-hidden">
                 <div class="flex flex-col min-h-0">
                   <label class="text-[11px] font-bold text-[#6B6760] mb-1 shrink-0">내 수업 성찰</label>
                   <textarea id="sr-reflection-box"
@@ -2139,6 +2194,192 @@
       }
 
       return { left, right };
+    }
+
+    // --- Timetable Subject Color Long-Press / Right-Click + Notion Sync ---
+    function handleLessonSlotPointerDown(e, subjKey) {
+      if (e.button === 2) return;
+      slotLongPressTriggered = false;
+      if (slotPressTimer) clearTimeout(slotPressTimer);
+      slotPressTimer = setTimeout(() => {
+        slotLongPressTriggered = true;
+        openSubjectColorModal(subjKey);
+      }, 480);
+    }
+
+    function handleLessonSlotPointerEnd() {
+      if (slotPressTimer) {
+        clearTimeout(slotPressTimer);
+        slotPressTimer = null;
+      }
+    }
+
+    function openSubjectColorModal(subjKey) {
+      if (!subjKey) return;
+      const currentColor = (state.subjectColors && state.subjectColors[subjKey]) || '';
+
+      document.getElementById('modal-subtitle').textContent = '시간표 색상 변경 시 노션 [수업 진도·성찰] DB의 과목 속성에도 자동 반영됩니다.';
+      document.getElementById('modal-title').textContent = `[${subjKey}] 시간표 색상 선택`;
+      document.getElementById('modal-body').innerHTML = `
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          ${NOTION_COLORS.map(c => {
+            const isActive = currentColor === c.id;
+            return `
+              <button type="button" onclick="setSubjectCustomColor('${escJs(subjKey)}', '${c.id}')"
+                class="px-2.5 py-2 rounded-lg text-xs font-bold text-center cursor-pointer transition-all wcat-${c.id} ${isActive ? 'ring-2 ring-[#1E2D5A] scale-[1.02]' : 'hover:opacity-85'}">
+                ${isActive ? '✓ ' : ''}${c.label}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+      document.getElementById('modal-footer').innerHTML = `
+        <button type="button" onclick="resetSubjectCustomColor('${escJs(subjKey)}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#6B6760] hover:bg-[#EAE6DC] cursor-pointer">기본 스타일로 초기화</button>
+        <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">닫기</button>
+      `;
+      showModal();
+    }
+
+    async function setSubjectCustomColor(subjKey, colorId) {
+      if (!state.subjectColors || typeof state.subjectColors !== 'object') state.subjectColors = {};
+      state.subjectColors[subjKey] = colorId;
+      closeModal();
+      saveState(`[${subjKey}] 색상이 변경되었습니다`);
+      syncAuxStateDebounced();
+      renderAll();
+
+      if (isLiveMode()) {
+        try {
+          const res = await callGasApi('syncLessonSubjectColor', { subject: subjKey, color: colorId });
+          if (res?.action === 'option_added') {
+            showToast(`[${subjKey}] 노션 과목 속성에 추가 및 색상 반영됨`);
+          } else if (res?.action === 'color_updated') {
+            showToast(`[${subjKey}] 노션 과목 색상 동기화 완료`);
+          }
+        } catch (err) {
+          showToast('노션 과목 색상 동기화 실패: ' + err.message, true);
+        }
+      }
+    }
+
+    async function resetSubjectCustomColor(subjKey) {
+      if (state.subjectColors && state.subjectColors[subjKey]) {
+        delete state.subjectColors[subjKey];
+      }
+      closeModal();
+      saveState(`[${subjKey}] 기본 스타일로 초기화되었습니다`);
+      syncAuxStateDebounced();
+      renderAll();
+
+      if (isLiveMode()) {
+        try {
+          const defaultCol = getDefaultSubjectColors()[subjKey] || 'default';
+          await callGasApi('syncLessonSubjectColor', { subject: subjKey, color: defaultCol });
+        } catch (err) {
+          showToast('노션 과목 색상 초기화 실패: ' + err.message, true);
+        }
+      }
+    }
+
+    // --- Link Boxes Long-Press / Click Handlers ---
+    function handleLinkPointerDown(e, linkId) {
+      if (e.button === 2) return;
+      linkLongPressTriggered = false;
+      if (linkPressTimer) clearTimeout(linkPressTimer);
+      linkPressTimer = setTimeout(() => {
+        linkLongPressTriggered = true;
+        openLessonLinkModal(linkId);
+      }, 480);
+    }
+
+    function handleLinkPointerEnd() {
+      if (linkPressTimer) {
+        clearTimeout(linkPressTimer);
+        linkPressTimer = null;
+      }
+    }
+
+    function handleLinkClick(e, linkId) {
+      if (linkLongPressTriggered) {
+        linkLongPressTriggered = false;
+        e.preventDefault();
+        return;
+      }
+      const lnk = (state.lessonLinks || []).find(x => x.id === linkId);
+      if (!lnk) return;
+      if (!lnk.url || !lnk.url.trim()) {
+        openLessonLinkModal(linkId);
+        return;
+      }
+      let targetUrl = lnk.url.trim();
+      if (!/^https?:\/\//i.test(targetUrl)) targetUrl = 'https://' + targetUrl;
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    }
+
+    function openLessonLinkModal(linkId) {
+      const existing = linkId ? (state.lessonLinks || []).find(x => x.id === linkId) : null;
+      document.getElementById('modal-subtitle').textContent = '짧게 클릭: 바로 이동 · 꾹 누르기/우클릭: 편집';
+      document.getElementById('modal-title').textContent = existing ? '관련 링크 수정' : '새 관련 링크 추가';
+
+      document.getElementById('modal-body').innerHTML = `
+        <form id="lesson-link-form" onsubmit="saveLessonLinkModal(event, '${existing ? escJs(existing.id) : ''}')" class="space-y-3">
+          <div>
+            <label class="block text-[11px] font-bold text-[#6B6760] mb-1">링크 이름</label>
+            <input id="lnk-modal-name" type="text" required value="${esc(existing?.name || '')}"
+              placeholder="예: 나이스(NEIS), 구글 드라이브, 수업 자료실"
+              class="w-full text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#1E2D5A]" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-[#6B6760] mb-1">이동할 URL</label>
+            <input id="lnk-modal-url" type="text" required value="${esc(existing?.url || '')}"
+              placeholder="https://..."
+              class="w-full text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#1E2D5A]" />
+          </div>
+        </form>
+      `;
+
+      document.getElementById('modal-footer').innerHTML = `
+        <div>
+          ${existing ? `<button type="button" onclick="deleteLessonLinkModal('${escJs(existing.id)}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#C85A53] hover:bg-[#FCEAE8] cursor-pointer">삭제</button>` : ''}
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="closeModal()" class="px-3 py-1.5 rounded-lg text-xs text-[#6B6760] hover:bg-[#EAE6DC] cursor-pointer">취소</button>
+          <button type="button" onclick="document.getElementById('lesson-link-form')?.requestSubmit()" class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">저장</button>
+        </div>
+      `;
+
+      showModal();
+      setTimeout(() => document.getElementById('lnk-modal-name')?.focus(), 40);
+    }
+
+    function saveLessonLinkModal(e, linkId) {
+      e.preventDefault();
+      const name = (document.getElementById('lnk-modal-name')?.value || '').trim();
+      const url = (document.getElementById('lnk-modal-url')?.value || '').trim();
+      if (!name || !url) return;
+
+      if (!Array.isArray(state.lessonLinks)) state.lessonLinks = [];
+      if (linkId) {
+        const target = state.lessonLinks.find(x => x.id === linkId);
+        if (target) {
+          target.name = name;
+          target.url = url;
+        }
+      } else {
+        state.lessonLinks.push({ id: 'lnk-' + Date.now(), name, url });
+      }
+      closeModal();
+      saveState('관련 링크가 저장되었습니다');
+      syncAuxStateDebounced();
+      renderAll();
+    }
+
+    function deleteLessonLinkModal(linkId) {
+      state.lessonLinks = (state.lessonLinks || []).filter(x => x.id !== linkId);
+      closeModal();
+      saveState('관련 링크가 삭제되었습니다');
+      syncAuxStateDebounced();
+      renderAll();
     }
 
     function scrollCurriculumToCurrentWeek() {
@@ -2272,10 +2513,11 @@
       const endTime = addMinutesToTimeStr(startTime, 50);
       const subject = document.getElementById('inline-slot-subj').value.trim();
       const className = document.getElementById('inline-slot-cls').value.trim();
-      const isStudyHall = document.getElementById('inline-slot-study').checked;
+      const isStudyHall = document.getElementById('inline-slot-study').checked || subject.includes('면학') || subject.includes('자습');
+      const isExam = subject.includes('시험');
       if (!subject) return;
 
-      const title = `${subject}${className ? ' ' + className : ''}${isStudyHall ? ' (면학)' : ''}`;
+      const title = `${subject}${className ? ' ' + className : ''}${isStudyHall && !subject.includes('면학') && !subject.includes('자습') ? ' (면학)' : ''}`;
       const newEv = {
         id: 'temp-ev-' + Date.now(),
         date,
@@ -2288,6 +2530,7 @@
         subject,
         className,
         isStudyHall,
+        isExam,
         done: false
       };
       state.events.push(newEv);
@@ -2305,7 +2548,7 @@
             title,
             done: false
           });
-          Object.assign(newEv, created?.createdEvents?.[0] || created);
+          Object.assign(newEv, created);
           saveState();
           renderAll();
         } catch (err) {
@@ -2315,6 +2558,10 @@
     }
 
     function handleLessonSlotClick(eventId) {
+      if (slotLongPressTriggered) {
+        slotLongPressTriggered = false;
+        return;
+      }
       const ev = state.events.find(x => x.id === eventId);
       if (!ev) return;
       const sessionMap = computeLessonSessions();
@@ -2346,10 +2593,11 @@
 
       ev.subject = subj;
       ev.className = cls;
-      ev.isStudyHall = study;
-      ev.title = `${subj}${cls ? ' ' + cls : ''}${study ? ' (면학)' : ''}`;
+      ev.isStudyHall = study || subj.includes('면학') || subj.includes('자습');
+      ev.isExam = subj.includes('시험');
+      ev.title = `${subj}${cls ? ' ' + cls : ''}${study && !subj.includes('면학') && !subj.includes('자습') ? ' (면학)' : ''}`;
 
-      const isNowFreeOrStudy = study || subj.includes('공강');
+      const isNowFreeOrStudy = ev.isStudyHall || ev.isExam || subj.includes('공강');
       state.lessonRightMode = isNowFreeOrStudy ? 'freePeriod' : 'curriculum';
       if (!isNowFreeOrStudy) {
         state.selectedCurriculumSubject = subj;
@@ -2406,110 +2654,6 @@
       }
     }
 
-    // Lesson Tab Quick Link Boxes (Tap -> Navigate, Long-press 500ms or Right-click -> Edit)
-    let lessonLinkHoldTimer = null;
-    let lessonLinkLongPressed = false;
-
-    function normalizeExternalUrl(rawUrl) {
-      const trimmed = String(rawUrl || '').trim();
-      if (!trimmed) return '';
-      if (/^https?:\/\//i.test(trimmed)) return trimmed;
-      return 'https://' + trimmed;
-    }
-
-    function handleLessonLinkPointerDown(e, linkId) {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      lessonLinkLongPressed = false;
-      clearTimeout(lessonLinkHoldTimer);
-      lessonLinkHoldTimer = setTimeout(() => {
-        lessonLinkLongPressed = true;
-        openEditLessonLinkModal(linkId);
-      }, 520);
-    }
-
-    function handleLessonLinkPointerEnd() {
-      clearTimeout(lessonLinkHoldTimer);
-    }
-
-    function handleLessonLinkClick(e, linkId) {
-      if (lessonLinkLongPressed) {
-        e.preventDefault();
-        lessonLinkLongPressed = false;
-        return;
-      }
-      const link = (state.lessonLinks || []).find(l => l.id === linkId);
-      if (!link) return;
-      if (link.url && link.url.trim()) {
-        window.open(normalizeExternalUrl(link.url), '_blank', 'noopener,noreferrer');
-      } else {
-        openEditLessonLinkModal(linkId);
-      }
-    }
-
-    function addLessonLinkBox() {
-      if (!Array.isArray(state.lessonLinks)) state.lessonLinks = [];
-      const newLink = { id: 'll-' + Date.now(), name: '새 링크', url: '' };
-      state.lessonLinks.push(newLink);
-      saveState();
-      syncAuxStateDebounced();
-      renderAll();
-      openEditLessonLinkModal(newLink.id);
-    }
-
-    function openEditLessonLinkModal(linkId) {
-      const link = (state.lessonLinks || []).find(l => l.id === linkId);
-      if (!link) return;
-
-      document.getElementById('modal-subtitle').textContent = '한 번 클릭: 바로 이동 · 꾹 누르기(또는 우클릭): 링크 수정';
-      document.getElementById('modal-title').textContent = '관련 링크 수정';
-      document.getElementById('modal-body').innerHTML = `
-        <form id="lesson-link-edit-form" onsubmit="saveLessonLinkModal(event, '${escJs(link.id)}')" class="space-y-3">
-          <div>
-            <label class="block text-[11px] font-bold text-[#6B6760] mb-1">링크 이름</label>
-            <input id="ll-edit-name" type="text" required value="${esc(link.name)}" placeholder="예: 나이스, 평가 기준표, 세특 DB..."
-              class="w-full text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#1E2D5A]" />
-          </div>
-          <div>
-            <label class="block text-[11px] font-bold text-[#6B6760] mb-1">URL 주소</label>
-            <input id="ll-edit-url" type="text" value="${esc(link.url || '')}" placeholder="https://..."
-              class="w-full text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#1E2D5A]" />
-          </div>
-        </form>
-      `;
-      document.getElementById('modal-footer').innerHTML = `
-        <button type="button" onclick="deleteLessonLinkBox('${escJs(link.id)}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#C85A53] hover:bg-[#FCEAE8] cursor-pointer">박스 삭제</button>
-        <div class="flex items-center gap-1.5">
-          <button type="button" onclick="closeModal()" class="px-3 py-1.5 rounded-lg text-xs text-[#6B6760] hover:bg-[#EAE6DC] cursor-pointer">취소</button>
-          <button type="button" onclick="document.getElementById('lesson-link-edit-form').requestSubmit()" class="px-4 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">저장</button>
-        </div>
-      `;
-      showModal();
-      setTimeout(() => document.getElementById('ll-edit-name')?.focus(), 40);
-    }
-
-    function saveLessonLinkModal(e, linkId) {
-      e.preventDefault();
-      const link = (state.lessonLinks || []).find(l => l.id === linkId);
-      if (!link) return;
-      const name = (document.getElementById('ll-edit-name')?.value || '').trim();
-      const url = (document.getElementById('ll-edit-url')?.value || '').trim();
-      if (!name) return;
-      link.name = name;
-      link.url = url;
-      closeModal();
-      saveState('링크가 저장되었습니다');
-      syncAuxStateDebounced();
-      renderAll();
-    }
-
-    function deleteLessonLinkBox(linkId) {
-      state.lessonLinks = (state.lessonLinks || []).filter(l => l.id !== linkId);
-      closeModal();
-      saveState('링크 박스가 삭제되었습니다');
-      syncAuxStateDebounced();
-      renderAll();
-    }
-
     // =========================================================================
     // 8. TAB 3: 업무 (Left: Filter + 1-Line Add + List / Right: Scratchpad & Mini-Cal + Tall Detail Card)
     // =========================================================================
@@ -2555,7 +2699,7 @@
               <button type="button" onclick="openManageCategoriesModal('work')" class="px-2 py-1 rounded-lg border border-[#E5E0D5] bg-[#F6F4EE] hover:bg-[#EAE6DC] text-[11px] font-semibold text-[#4E4A43] cursor-pointer">+ 분류</button>
             </div>
 
-            <div class="flex items-center gap-1">
+            <div class="flex items-center gap-1 flex-wrap">
               ${statusFilters.map(sf => `
                 <button type="button" onclick="setWorkStatusFilter('${sf}')"
                   class="px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${state.workStatusFilter === sf ? 'bg-[#1E2D5A] text-white' : 'bg-[#F6F4EE] text-[#5E5A53] hover:bg-[#EAE6DC]'}">
@@ -2565,7 +2709,7 @@
             </div>
           </div>
 
-          <form onsubmit="addQuickWorkTask(event)" class="bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-wrap items-center gap-1.5 shrink-0">
+          <form onsubmit="addQuickWorkTask(event)" class="bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-wrap sm:flex-nowrap items-center gap-1.5 shrink-0">
             <select id="wt-quick-cat" class="text-[11px] font-bold bg-[#F6F4EE] border border-[#E5E0D5] rounded-lg px-2 py-1.5 focus:outline-none shrink-0">
               ${workCats.map(c => `<option value="${esc(c.name)}" ${state.workCategoryFilter === c.name ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
             </select>
@@ -2578,7 +2722,7 @@
             <button type="submit" class="px-3 py-1.5 rounded-lg bg-[#1E2D5A] hover:bg-[#152144] text-white text-[11px] font-semibold cursor-pointer shrink-0">추가</button>
           </form>
 
-          <div class="max-h-[360px] lg:max-h-none lg:flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1.5 pr-0.5">
+          <div class="flex-1 min-h-[200px] lg:min-h-0 overflow-y-auto paper-scroll space-y-1.5 pr-0.5">
             ${filteredTasks.length === 0
               ? `<div class="p-6 text-center text-xs text-[#99948B] bg-white border border-[#E5E0D5] rounded-xl">조건에 해당하는 업무가 없습니다.</div>`
               : filteredTasks.map(t => {
@@ -2588,14 +2732,14 @@
                 return `
                   <div onclick="selectWorkTask('${escJs(t.id)}')"
                     class="px-3 py-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${isSelected ? 'bg-[#EEF3FA] border-[#1E2D5A]/50' : 'bg-white border-[#E5E0D5] hover:bg-[#FAF9F5]'}">
-                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div class="flex items-center gap-2 min-w-0 flex-1">
                       <input type="checkbox" ${isDone ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleWorkTaskDone('${escJs(t.id)}')" class="w-4 h-4 accent-[#1E2D5A] cursor-pointer shrink-0" />
                       <span class="text-[10.5px] font-bold px-2 py-0.5 rounded shrink-0 ${getCategoryBadgeClass(workCats, t.category)}">${esc(t.category)}</span>
                       <span class="text-xs font-semibold truncate ${isDone ? 'line-through text-[#99948B]' : 'text-[#2C2B28]'}">${esc(t.title)}</span>
                     </div>
-                    <div class="flex items-center gap-2 shrink-0">
+                    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                       ${dday ? `<span class="text-[10.5px] font-bold ${dday === 'D-Day' || dday.startsWith('D+') ? 'text-[#C85A53]' : 'text-[#6B6760]'}">${dday}</span>` : ''}
-                      ${t.dueDate ? `<span class="text-[11px] text-[#8C867C]">${t.dueDate.slice(5)}</span>` : ''}
+                      ${t.dueDate ? `<span class="hidden sm:inline text-[11px] text-[#8C867C]">${t.dueDate.slice(5)}</span>` : ''}
                       <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${getWorkStatusBadgeClass(t.status)}">${esc(t.status)}</span>
                       <button type="button" onclick="event.stopPropagation(); toggleWorkTaskStar('${escJs(t.id)}')" title="달력 연동"
                         class="text-sm leading-none text-[#4E4A43] hover:text-[#1E2D5A] cursor-pointer pl-0.5">
@@ -2633,17 +2777,16 @@
       }
 
       const right = `
-        <div class="lg:h-full flex flex-col space-y-2.5 lg:overflow-hidden">
-          <!-- Top Compact Row: Scratchpad + Mini Calendar -->
+        <div class="min-h-[540px] lg:min-h-0 lg:h-full flex flex-col space-y-2.5 lg:overflow-hidden">
           <div class="sm:h-[224px] grid grid-cols-1 sm:grid-cols-12 gap-2.5 shrink-0">
-            <div class="h-32 sm:h-auto sm:col-span-7 bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col overflow-hidden">
+            <div class="sm:col-span-7 min-h-[140px] sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col overflow-hidden">
               <textarea
                 oninput="updateStateText('workScratchpad', this.value)"
                 placeholder="전화번호, 내선, 간단한 메모..."
                 class="flex-1 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(state.workScratchpad || '')}</textarea>
             </div>
 
-            <div class="h-48 sm:h-auto sm:col-span-5 bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col justify-between overflow-hidden">
+            <div class="sm:col-span-5 bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col justify-between overflow-hidden">
               <div class="flex items-center justify-between shrink-0">
                 <button type="button" onclick="resetWorkMiniCalMonth()" class="text-[11px] font-bold text-[#1E2D5A] hover:underline cursor-pointer">${mYear}.${String(mMonth + 1).padStart(2, '0')}</button>
                 <div class="flex items-center gap-1">
@@ -2660,11 +2803,10 @@
             </div>
           </div>
 
-          <!-- Bottom Expanded Area: Selected Work Detail Card -->
           ${!selectedTask
-            ? `<div class="min-h-[240px] lg:min-h-0 flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex items-center justify-center text-xs text-[#99948B]">좌측에서 업무를 선택하면 상세 메모와 복기 내용을 편집할 수 있습니다.</div>`
+            ? `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex items-center justify-center text-xs text-[#99948B]">좌측에서 업무를 선택하면 상세 메모와 복기 내용을 편집할 수 있습니다.</div>`
             : `
-              <div class="min-h-[380px] lg:min-h-0 flex-1 bg-white border border-[#E5E0D5] rounded-xl p-3.5 flex flex-col space-y-2.5 overflow-hidden">
+              <div class="flex-1 min-h-[320px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3.5 flex flex-col space-y-2.5 overflow-hidden">
                 <div class="flex items-center gap-2 shrink-0">
                   <input id="wd-title" type="text" value="${esc(selectedTask.title)}"
                     oninput="updateSelectedWorkTaskField('${escJs(selectedTask.id)}', 'title', this.value, false)"
@@ -2698,7 +2840,7 @@
                     class="w-full text-xs bg-[#FCFBF7] border border-[#EFECE4] rounded-lg px-2.5 py-1.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]" />
                 </div>
 
-                <div class="flex-1 min-h-0 flex flex-col">
+                <div class="flex-1 min-h-[100px] lg:min-h-0 flex flex-col">
                   <label class="block text-[11px] font-bold text-[#6B6760] mb-1 shrink-0">특이사항</label>
                   <textarea id="wd-special"
                     oninput="updateSelectedWorkTaskField('${escJs(selectedTask.id)}', 'specialNote', this.value, false)"
@@ -2924,7 +3066,7 @@
     }
 
     // =========================================================================
-    // 9. TAB 4: 일상 (Left: Weekly Goals + Routine + 3~6-Col 3:4 Feed / Right: Scratchpad + Note & Photo Editor)
+    // 9. TAB 4: 일상 (Left: Weekly Goals + Routine + Responsive 3:4 Feed / Right: Scratchpad + Editor)
     // =========================================================================
     function getMonthWeekLabel(dateStr) {
       const [y, m, d] = dateStr.split('-').map(Number);
@@ -2978,14 +3120,14 @@
             </div>
           </div>
 
-          <!-- 2. Middle: 주간 루틴 (일~토, 3줄 높이 확보) -->
+          <!-- 2. Middle: 주간 루틴 -->
           <div class="bg-white border border-[#E5E0D5] rounded-xl p-3 space-y-2 shrink-0">
             <div class="flex items-center justify-between">
               <h3 class="text-xs font-bold text-[#1E2D5A]">주간 루틴</h3>
               <button type="button" onclick="addLifeTracker()" class="px-2 py-0.5 rounded-md border border-[#E5E0D5] bg-[#F6F4EE] hover:bg-[#EAE6DC] text-[11px] font-semibold text-[#4E4A43] cursor-pointer">+ 루틴 추가</button>
             </div>
-            <div id="life-routine-scroll" class="max-h-[164px] overflow-y-auto paper-scroll pr-0.5">
-              <table class="w-full text-xs border-collapse">
+            <div id="life-routine-scroll" class="max-h-[164px] overflow-y-auto paper-scroll pr-0.5 overflow-x-auto">
+              <table class="w-full text-xs border-collapse min-w-[300px]">
                 <thead class="sticky top-0 bg-white z-10 text-[10.5px] text-[#6B6760] border-b border-[#EFECE4]">
                   <tr>
                     <th class="text-left pb-1.5 font-semibold">루틴 항목</th>
@@ -3026,8 +3168,8 @@
             </div>
           </div>
 
-          <!-- 3. Bottom: 일상 기록 (Responsive 3~6-Column 3:4 Portrait Feed Grid) -->
-          <div class="flex-1 min-h-0 flex flex-col space-y-2">
+          <!-- 3. Bottom: 일상 기록 (Responsive 3->4->6 Column 3:4 Portrait Feed Grid) -->
+          <div class="flex-1 min-h-[200px] lg:min-h-0 flex flex-col space-y-2">
             <div class="pt-1 border-t border-[#E5E0D5] flex items-center justify-between gap-2 shrink-0">
               <h3 class="text-xs font-bold text-[#1E2D5A]">일상 기록</h3>
               <div class="flex items-center gap-1.5">
@@ -3047,10 +3189,10 @@
               <button type="submit" class="px-3 py-1.5 rounded-lg bg-[#1E2D5A] hover:bg-[#152144] text-white text-[11px] font-semibold cursor-pointer shrink-0">추가</button>
             </form>
 
-            <div class="max-h-[300px] lg:max-h-none flex-1 overflow-y-auto paper-scroll pr-1">
+            <div class="flex-1 overflow-y-auto paper-scroll pr-1">
               ${filteredNotes.length === 0
                 ? `<div class="p-6 text-center text-xs text-[#99948B] bg-white border border-[#E5E0D5] rounded-xl">선택한 분류에 등록된 기록이 없습니다.</div>`
-                : `<div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-1.5">
+                : `<div class="grid grid-cols-3 sm:grid-cols-4 xl:grid-cols-6 gap-1.5">
                     ${filteredNotes.map(n => {
                       const isSelected = selectedNote && selectedNote.id === n.id;
                       const displayImg = (n.resolvedPhotoUrl || n.photoUrl || '').trim();
@@ -3096,21 +3238,19 @@
       const selectedDisplayImg = selectedNote ? (selectedNote.resolvedPhotoUrl || selectedNote.photoUrl || '').trim() : '';
 
       const right = `
-        <div class="lg:h-full flex flex-col space-y-2.5 lg:overflow-hidden">
-          <!-- Top: Scratchpad (no label) -->
-          <div class="h-32 lg:h-[28%] min-h-[125px] bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col shrink-0">
+        <div class="min-h-[480px] lg:min-h-0 lg:h-full flex flex-col space-y-2.5 lg:overflow-hidden">
+          <div class="h-[28%] min-h-[135px] bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col shrink-0">
             <textarea
               oninput="updateStateText('lifeScratchpad', this.value)"
               placeholder="떠오르는 생각, 장보기 메모, 위시리스트 등 무엇이든 자유롭게 적어두세요..."
               class="flex-1 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(state.lifeScratchpad || '')}</textarea>
           </div>
 
-          <!-- Bottom: Selected Life Note Detail Editor -->
           ${!selectedNote
-            ? `<div class="min-h-[260px] lg:min-h-0 flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex items-center justify-center text-xs text-[#99948B]">좌측 피드에서 일상 기록을 선택하면 상세 내용과 사진을 편집할 수 있습니다.</div>`
+            ? `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex items-center justify-center text-xs text-[#99948B]">좌측 피드에서 일상 기록을 선택하면 상세 내용과 사진을 편집할 수 있습니다.</div>`
             : `
-              <div class="min-h-[380px] lg:min-h-0 flex-1 bg-white border border-[#E5E0D5] rounded-xl p-3.5 flex flex-col space-y-2 overflow-hidden">
-                <div class="flex items-center gap-2 shrink-0">
+              <div class="flex-1 min-h-[300px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3.5 flex flex-col space-y-2 overflow-hidden">
+                <div class="flex items-center gap-2 shrink-0 flex-wrap">
                   <select onchange="updateSelectedLifeNoteField('${escJs(selectedNote.id)}', 'tag', this.value, true)"
                     class="text-xs font-bold bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 py-1.5 text-[#1E2D5A] focus:outline-none">
                     ${lifeCats.map(c => `<option value="${esc(c.name)}" ${selectedNote.tag === c.name ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
@@ -3701,10 +3841,8 @@
     window.onload = () => {
       renderAll();
       if (isLiveMode()) {
-        // Instantly render local cache, then quietly refresh fresh live data from GAS
         bootstrapFromServer(true);
-      } else if (window.location.hostname && window.location.hostname.endsWith('github.io')) {
-        // First visit on GitHub Pages: open connection setup modal automatically
+      } else if (window.self === window.top && location.protocol.startsWith('http')) {
         openConnectionModal();
       }
     };
