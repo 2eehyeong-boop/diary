@@ -726,6 +726,7 @@
         calendarMonth: TODAY_MONTH,
         selectedCalendarDate: null,
         editingCalendarEventId: null,
+        hiddenCalendarCategories: [],
 
         lessonWeekStart: CURRENT_WEEK_SUNDAY,
         selectedCurriculumSubject: '논술',
@@ -822,6 +823,7 @@
         const merged = { ...defaults, ...parsed };
         if (!TABS.some(t => t.id === merged.activeTab)) merged.activeTab = 'monthly';
         if (!Array.isArray(merged.events)) merged.events = defaults.events;
+        if (!Array.isArray(merged.hiddenCalendarCategories)) merged.hiddenCalendarCategories = [];
         if (!Array.isArray(merged.workCategories) || merged.workCategories.length === 0) merged.workCategories = defaults.workCategories;
         if (!Array.isArray(merged.workTasks)) merged.workTasks = defaults.workTasks;
         if (!Array.isArray(merged.lifeCategories) || merged.lifeCategories.length === 0) merged.lifeCategories = defaults.lifeCategories;
@@ -1202,6 +1204,7 @@
       const totalCells = Math.ceil((firstDay + daysInMonth) / 7) * 7;
       const numRows = totalCells / 7;
       const sessionMap = computeLessonSessions();
+      const hiddenCats = Array.isArray(state.hiddenCalendarCategories) ? state.hiddenCalendarCategories : [];
 
       const dows = [
         { name: '일', cls: 'text-[#C85A53]' },
@@ -1230,9 +1233,11 @@
           const hasHoliday = dayEvents.some(e => e.category === '공휴일');
           const numColor = (col === 0 || hasHoliday) ? 'text-[#C85A53]' : col === 6 ? 'text-[#4A749C]' : 'text-[#2C2B28]';
 
+          // 상단 분류 토글에서 숨김 처리된 항목은 기본 달력 칸에서만 제외 (선택 날짜 일정 관리 패널에는 모두 유지)
+          const visibleDayEvents = dayEvents.filter(e => !hiddenCats.includes(e.category));
           // 기본 달력에서는 수업·면학 캘린더의 모든 일정(수업·면학·시험·동아리 등)을 구분 없이 개수로 합산하여 '*N시수'로 표시
-          const lessonEvents = dayEvents.filter(e => e.category === '수업·면학');
-          const otherEvents = dayEvents.filter(e => e.category !== '수업·면학');
+          const lessonEvents = visibleDayEvents.filter(e => e.category === '수업·면학');
+          const otherEvents = visibleDayEvents.filter(e => e.category !== '수업·면학');
 
           let lessonSummaryHtml = '';
           if (lessonEvents.length > 0) {
@@ -1454,9 +1459,16 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-1 text-[10.5px] sm:text-[11px]">
-            ${Object.entries(CATEGORY_TO_GCAL).map(([cat, gcal]) => `
-              <span class="px-1.5 sm:px-2 py-0.5 rounded font-medium chip-${cat}" title="Google Calendar: ${gcal}">${cat}</span>
-            `).join('')}
+            ${Object.entries(CATEGORY_TO_GCAL).map(([cat, gcal]) => {
+              const isHidden = hiddenCats.includes(cat);
+              return `
+                <button type="button"
+                  onclick="toggleCalendarCategoryVisibility('${escJs(cat)}')"
+                  aria-pressed="${!isHidden}"
+                  class="px-1.5 sm:px-2 py-0.5 rounded font-medium chip-${cat} cursor-pointer transition-opacity ${isHidden ? 'opacity-30 hover:opacity-55' : 'hover:opacity-85'}"
+                  title="Google Calendar: ${gcal} (클릭하여 달력에서 ${isHidden ? '다시 표시' : '숨기기'})">${cat}</button>
+              `;
+            }).join('')}
           </div>
         </div>
 
@@ -1487,6 +1499,18 @@
     function goTodayMonth() {
       state.calendarYear = TODAY_YEAR;
       state.calendarMonth = TODAY_MONTH;
+      renderAll();
+    }
+
+    function toggleCalendarCategoryVisibility(cat) {
+      if (!Array.isArray(state.hiddenCalendarCategories)) state.hiddenCalendarCategories = [];
+      const idx = state.hiddenCalendarCategories.indexOf(cat);
+      if (idx === -1) {
+        state.hiddenCalendarCategories.push(cat);
+      } else {
+        state.hiddenCalendarCategories.splice(idx, 1);
+      }
+      saveState();
       renderAll();
     }
 
