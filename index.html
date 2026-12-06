@@ -443,6 +443,8 @@
     // Drag-and-drop runtime state (Calendar & Timetable)
     let draggedCalEventId = null;
     let draggedTimetableInfo = null; // { eventId, span }
+    let draggedWorkProjectId = null;
+    let workProjectDropPos = 'before'; // 'before' | 'after'
 
     // Calendar quick-add recurrence weekday state (defaults to today's weekday)
     let dockRecWeekdays = new Set([NOW_DATE.getDay()]);
@@ -805,8 +807,24 @@
         if (found && c.color) found.color = c.color;
       });
 
-      const list = Array.from(byName.values());
-      return list.length > 0 ? list : getDefaultWorkProjects();
+      // 사용자가 드래그로 지정한 auxProjects 순서를 최우선으로 복원하고, 신규 프로젝트는 뒤에 배치
+      const ordered = [];
+      const usedNames = new Set();
+      (auxProjects || []).forEach(p => {
+        const name = String(p?.name || '').trim();
+        if (name && byName.has(name) && !usedNames.has(name)) {
+          ordered.push(byName.get(name));
+          usedNames.add(name);
+        }
+      });
+      byName.forEach((proj, name) => {
+        if (!usedNames.has(name)) {
+          ordered.push(proj);
+          usedNames.add(name);
+        }
+      });
+
+      return ordered.length > 0 ? ordered : getDefaultWorkProjects();
     }
 
     function getDefaultSubjectColors() {
@@ -3268,14 +3286,6 @@
         ? projects.find(p => p.id === state.selectedWorkProjectId) || null
         : null;
 
-      // Sort projects: projects with targetDate first (soonest first), then no-targetDate projects
-      const sortedProjects = projects.slice().sort((a, b) => {
-        if (a.targetDate && b.targetDate) return a.targetDate.localeCompare(b.targetDate);
-        if (a.targetDate) return -1;
-        if (b.targetDate) return 1;
-        return 0;
-      });
-
       const filteredTasks = state.workTasks
         .filter(t => {
           const tCat = String(t.category || '').trim();
@@ -3346,26 +3356,34 @@
                 미배정 업무
               </button>
               <button type="button" onclick="selectWorkProject('')"
-                class="px-2 py-1.5 rounded-lg border text-[11px] font-bold text-center cursor-pointer transition-colors ${(!activeProject && !isUnassignedMode) ? 'bg-[#1E2D5A] text-white border-[#1E2D5A]' : 'bg-[#FCFBF7] text-[#4E4A43] border-[#E5E0D5] hover:bg-[#F2EFE8]'}">
+                class="px-2 py-1.5 rounded-lg border text-[11px] font-bold text-center cursor-pointer transition-colors ${(!isUnassignedMode && !activeProject) ? 'bg-[#1E2D5A] text-white border-[#1E2D5A]' : 'bg-[#FCFBF7] text-[#4E4A43] border-[#E5E0D5] hover:bg-[#F2EFE8]'}">
                 전체 업무
               </button>
             </div>
 
-            <!-- Compact 2-Line Project Cards -->
+            <!-- Compact 2-Line Project Cards (Draggable to Reorder) -->
             <div class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1.5 pr-0.5">
-              ${sortedProjects.length === 0
+              ${projects.length === 0
                 ? `<div class="p-4 text-center text-[11px] text-[#99948B] bg-[#FCFBF7] border border-dashed border-[#E5E0D5] rounded-lg">상단 '+ 프로젝트'로 새 프로젝트를 추가하세요.</div>`
-                : sortedProjects.map(p => {
+                : projects.map(p => {
                   const stats = getWorkProjectStats(p.name);
                   const dday = p.targetDate ? formatDdayLabel(p.targetDate) : '';
                   const isSel = activeProject && activeProject.id === p.id;
                   const dotHex = NOTION_DOT_COLORS[p.color] || NOTION_DOT_COLORS.default;
                   return `
-                    <div onclick="selectWorkProject('${escJs(p.id)}')"
-                      class="group px-2.5 py-2 rounded-xl border cursor-pointer transition-all space-y-1.5 ${isSel ? 'bg-[#EEF3FA] border-[#1E2D5A]/60 shadow-sm' : 'bg-[#FCFBF7] border-[#E5E0D5] hover:bg-[#F6F4EE]'}">
-                      <!-- Line 1: 색상점 + 프로젝트명 | 날짜 + D-Day + 편집 -->
+                    <div draggable="true"
+                      ondragstart="handleWorkProjectDragStart(event, '${escJs(p.id)}')"
+                      ondragover="handleWorkProjectDragOver(event, '${escJs(p.id)}')"
+                      ondragleave="handleWorkProjectDragLeave(event)"
+                      ondrop="handleWorkProjectDrop(event, '${escJs(p.id)}')"
+                      ondragend="handleWorkProjectDragEnd()"
+                      onclick="selectWorkProject('${escJs(p.id)}')"
+                      title="클릭: 선택 / 드래그: 순서 변경"
+                      class="wp-drag-card group px-2.5 py-2 rounded-xl border cursor-grab active:cursor-grabbing transition-all space-y-1.5 ${isSel ? 'bg-[#EEF3FA] border-[#1E2D5A]/60 shadow-sm' : 'bg-[#FCFBF7] border-[#E5E0D5] hover:bg-[#F6F4EE]'}">
+                      <!-- Line 1: 드래그 핸들 + 색상점 + 프로젝트명 | 날짜 + D-Day + 편집 -->
                       <div class="flex items-center justify-between gap-1.5 min-w-0">
                         <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                          <span class="text-[10px] text-[#B5AFA5] group-hover:text-[#6B6760] select-none shrink-0 leading-none">⋮⋮</span>
                           <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${dotHex}"></span>
                           <span class="text-xs font-bold text-[#2C2B28] truncate">${esc(p.name)}</span>
                         </div>
@@ -3737,6 +3755,65 @@
       state.selectedWorkProjectId = projectId || '';
       saveState();
       renderAll();
+    }
+
+    // --- Work Project Roadmap Drag-and-Drop Reordering ---
+    function handleWorkProjectDragStart(e, projectId) {
+      draggedWorkProjectId = projectId;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', projectId);
+      e.currentTarget.classList.add('opacity-50');
+    }
+
+    function handleWorkProjectDragOver(e, targetProjectId) {
+      if (!draggedWorkProjectId || draggedWorkProjectId === targetProjectId) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+
+      const rect = e.currentTarget.getBoundingClientRect();
+      const isAfter = (e.clientY - rect.top) > (rect.height / 2);
+      workProjectDropPos = isAfter ? 'after' : 'before';
+
+      e.currentTarget.classList.remove('border-t-2', 'border-t-[#1E2D5A]', 'border-b-2', 'border-b-[#1E2D5A]');
+      if (isAfter) {
+        e.currentTarget.classList.add('border-b-2', 'border-b-[#1E2D5A]');
+      } else {
+        e.currentTarget.classList.add('border-t-2', 'border-t-[#1E2D5A]');
+      }
+    }
+
+    function handleWorkProjectDragLeave(e) {
+      e.currentTarget.classList.remove('border-t-2', 'border-t-[#1E2D5A]', 'border-b-2', 'border-b-[#1E2D5A]');
+    }
+
+    function handleWorkProjectDrop(e, targetProjectId) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('border-t-2', 'border-t-[#1E2D5A]', 'border-b-2', 'border-b-[#1E2D5A]');
+      const srcId = draggedWorkProjectId || e.dataTransfer.getData('text/plain');
+      draggedWorkProjectId = null;
+      if (!srcId || srcId === targetProjectId) return;
+
+      const list = Array.isArray(state.workProjects) ? state.workProjects : [];
+      const fromIdx = list.findIndex(p => p.id === srcId);
+      let toIdx = list.findIndex(p => p.id === targetProjectId);
+      if (fromIdx === -1 || toIdx === -1) return;
+
+      const [moved] = list.splice(fromIdx, 1);
+      toIdx = list.findIndex(p => p.id === targetProjectId);
+      const insertIdx = workProjectDropPos === 'after' ? toIdx + 1 : toIdx;
+      list.splice(insertIdx, 0, moved);
+
+      state.workProjects = list;
+      saveState('프로젝트 순서가 변경되었습니다');
+      syncAuxStateDebounced();
+      renderAll();
+    }
+
+    function handleWorkProjectDragEnd() {
+      draggedWorkProjectId = null;
+      document.querySelectorAll('.wp-drag-card').forEach(el => {
+        el.classList.remove('opacity-50', 'border-t-2', 'border-t-[#1E2D5A]', 'border-b-2', 'border-b-[#1E2D5A]');
+      });
     }
 
     function updateWorkProjectMemo(projectId, val) {
