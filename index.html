@@ -2246,7 +2246,7 @@
       // COL 1 (22%): 학사일정(최근 8건 고정 칸 무스크롤) + 관련 링크 + 수업 자유메모
       const fixedAcademicSlots = Array.from({ length: 8 }, (_, idx) => academicEvents[idx] || null);
       const col1 = `
-        <section class="w-full lg:w-[22%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2.5 lg:overflow-hidden min-w-0">
+        <section class="w-full lg:w-[20%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2.5 lg:overflow-hidden min-w-0">
           <!-- 1) 학사일정 (가장 가까운 8건 고정 칸, 빈 칸도 높이 유지, 스크롤 없음) -->
           <div class="bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col gap-1 overflow-hidden shrink-0">
             <h3 class="text-xs font-bold text-[#1E2D5A] mb-0.5 shrink-0">학사일정</h3>
@@ -2295,9 +2295,9 @@
         </section>
       `;
 
-      // COL 2 (32%, Full Height): 시간표 (10pt 가독성, 1줄 요일+날짜, 넉넉한 교시 너비, '과목명 (교실명)' 원문 유지)
+      // COL 2 (40%, Full Height): 시간표 (6글자 과목명 여백 확보 + 11교시 세로 스크롤 없이 꽉 차게 배치)
       const col2 = `
-        <section class="w-full lg:w-[32%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
+        <section class="w-full lg:w-[40%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
           <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1.5 shrink-0">
             <h2 class="text-base font-bold text-[#1E2D5A]">시간표</h2>
             <div class="flex items-center gap-1">
@@ -2307,15 +2307,15 @@
             </div>
           </div>
 
-          <div class="flex-1 min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-1.5 flex flex-col overflow-hidden">
-            <div class="flex-1 overflow-auto paper-scroll">
-              <table class="w-full h-full border-collapse table-fixed min-w-[360px]" style="font-size: 10pt;">
+          <div class="flex-1 min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-1 flex flex-col overflow-hidden">
+            <div class="flex-1 min-h-0 overflow-x-auto overflow-y-auto lg:overflow-y-hidden paper-scroll">
+              <table class="w-full h-full border-collapse table-fixed min-w-[360px]" style="font-size: 9.5pt;">
                 <thead class="sticky top-0 bg-white z-10">
                   <tr class="border-b border-[#E5E0D5] text-[#6B6760]">
                     <th onclick="openPeriodTimeSettingsModal()" title="클릭하여 교시별 시작·종료 시각 설정"
-                      class="py-1.5 w-[74px] whitespace-nowrap text-center font-bold cursor-pointer hover:text-[#1E2D5A]" style="font-size: 9.5pt;">교시</th>
+                      class="py-1 w-[68px] whitespace-nowrap text-center font-bold cursor-pointer hover:text-[#1E2D5A]" style="font-size: 9pt;">교시</th>
                     ${monToFri.map(d => `
-                      <th class="py-1.5 px-0.5 text-center whitespace-nowrap ${d.isToday ? 'bg-[#FBF6E8] text-[#1E2D5A] font-bold rounded-t' : 'font-semibold'}" style="font-size: 9.2pt;">
+                      <th class="py-1 px-0.5 text-center whitespace-nowrap ${d.isToday ? 'bg-[#FBF6E8] text-[#1E2D5A] font-bold rounded-t' : 'font-semibold'}" style="font-size: 9pt;">
                         ${d.dow} <span class="font-normal opacity-80">${d.label}</span>
                       </th>
                     `).join('')}
@@ -2323,13 +2323,13 @@
                 </thead>
                 <tbody class="divide-y divide-[#F2EFE8]">
                   ${slots.map((slot, pIdx) => `
-                    <tr>
+                    <tr style="height: calc(100% / ${slots.length});">
                       <!-- 3-line Period Cell: 교시 / 시작시간 / 끝시간 (Click to configure) -->
                       <td onclick="openPeriodTimeSettingsModal(${pIdx})" title="클릭하여 교시 시간 수정"
-                        class="py-1 px-1 text-center bg-[#FAF9F5] hover:bg-[#EEF3FA] cursor-pointer transition-colors border-r border-[#EFECE4] align-middle whitespace-nowrap">
-                        <div class="font-bold text-[#2C2B28] leading-tight" style="font-size: 9.5pt;">${esc(slot.period)}</div>
-                        <div class="text-[#6B6760] leading-tight" style="font-size: 8.5pt;">${esc(slot.start)}</div>
-                        <div class="text-[#99948B] leading-tight" style="font-size: 8.5pt;">${esc(slot.end)}</div>
+                        class="py-0.5 px-1 text-center bg-[#FAF9F5] hover:bg-[#EEF3FA] cursor-pointer transition-colors border-r border-[#EFECE4] align-middle whitespace-nowrap">
+                        <div class="font-bold text-[#2C2B28] leading-[1.1]" style="font-size: 9pt;">${esc(slot.period)}</div>
+                        <div class="text-[#6B6760] leading-[1.08]" style="font-size: 8pt;">${esc(slot.start)}</div>
+                        <div class="text-[#99948B] leading-[1.08]" style="font-size: 8pt;">${esc(slot.end)}</div>
                       </td>
                       ${monToFri.map((d, dIdx) => {
                         if (skipMatrix[pIdx][dIdx]) return '';
@@ -2340,9 +2340,9 @@
                             ondragover="handleTimetableDragOver(event)"
                             ondragleave="handleTimetableDragLeave(event)"
                             ondrop="handleTimetableDrop(event, '${d.date}', ${pIdx})"
-                            class="tt-drop-cell p-[2px] align-stretch border-r last:border-r-0 border-[#F2EFE8] ${d.isToday ? 'bg-[#FBF6E8]/55' : ''}">
+                            class="tt-drop-cell p-[1.5px] align-stretch border-r last:border-r-0 border-[#F2EFE8] ${d.isToday ? 'bg-[#FBF6E8]/55' : ''}">
                             ${entries.length === 0
-                              ? `<button type="button" onclick="openLessonSlotInlineAdd('${d.date}', ${pIdx})" class="w-full h-full min-h-[48px] rounded hover:bg-[#F2EFE8] cursor-pointer transition-colors"></button>`
+                              ? `<button type="button" onclick="openLessonSlotInlineAdd('${d.date}', ${pIdx})" class="w-full h-full min-h-[32px] lg:min-h-0 rounded hover:bg-[#F2EFE8] cursor-pointer transition-colors"></button>`
                               : `<div class="h-full flex flex-col gap-0.5">
                                   ${entries.map(({ ev, span }) => {
                                     const meta = sessionMap[ev.id] || {};
@@ -2363,10 +2363,10 @@
                                         onclick="handleLessonSlotClick('${escJs(ev.id)}')"
                                         oncontextmenu="event.preventDefault(); openTimetableEventModal('${escJs(ev.id)}')"
                                         title="${esc((ev.startTime || '') + (ev.endTime ? '~' + ev.endTime : '') + ' ' + ev.title + (ev.description ? '\n' + ev.description : '') + '\n드래그: 이동 / 꾹 누르기(우클릭): 캘린더·색상 편집')}"
-                                        class="link-box-btn w-full flex-1 min-h-[48px] px-1 py-1 rounded text-center cursor-grab active:cursor-grabbing hover:opacity-85 transition-all flex flex-col items-center justify-center gap-[1px] leading-tight ${subjectClass(ev.title, subjKey)} ${isSlotSelected ? 'ring-2 ring-[#1E2D5A]' : ''}">
-                                        <div class="w-full font-bold line-clamp-2 break-keep" style="font-size: 10pt; line-height: 1.2;">${esc(line1Title)}</div>
-                                        ${line2Room ? `<div class="w-full font-medium opacity-90 truncate" style="font-size: 9pt; line-height: 1.2;">${esc(line2Room)}</div>` : ''}
-                                        ${line3Session ? `<div class="w-full font-semibold opacity-85 truncate" style="font-size: 8.8pt; line-height: 1.15;">${esc(line3Session)}</div>` : ''}
+                                        class="link-box-btn w-full flex-1 min-h-[32px] lg:min-h-0 px-0.5 py-0.5 rounded text-center cursor-grab active:cursor-grabbing hover:opacity-85 transition-all flex flex-col items-center justify-center gap-0 leading-tight ${subjectClass(ev.title, subjKey)} ${isSlotSelected ? 'ring-2 ring-[#1E2D5A]' : ''}">
+                                        <div class="w-full font-bold line-clamp-2 break-words" style="font-size: 9.5pt; line-height: 1.12;">${esc(line1Title)}</div>
+                                        ${line2Room ? `<div class="w-full font-medium opacity-90 truncate" style="font-size: 8.5pt; line-height: 1.1;">${esc(line2Room)}</div>` : ''}
+                                        ${line3Session ? `<div class="w-full font-semibold opacity-85 truncate" style="font-size: 8.2pt; line-height: 1.08;">${esc(line3Session)}</div>` : ''}
                                       </button>
                                     `;
                                   }).join('')}
@@ -2530,7 +2530,7 @@
       }
 
       const col3 = `
-        <section class="w-full lg:w-[46%] lg:h-full p-3 sm:p-3.5 flex flex-col gap-2.5 lg:overflow-hidden min-w-0">
+        <section class="w-full lg:w-[40%] lg:h-full p-3 sm:p-3.5 flex flex-col gap-2.5 lg:overflow-hidden min-w-0">
           ${col3Inner}
         </section>
       `;
