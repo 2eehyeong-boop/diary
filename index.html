@@ -1544,7 +1544,9 @@
                   return `
                     <div class="p-2.5 rounded-lg bg-[#F6F4EE] border border-[#D8D3C8] space-y-2">
                       <div class="flex items-center gap-1.5">
-                        <span class="text-[10.5px] font-bold px-2 py-0.5 rounded chip-${ev.category} shrink-0">${ev.category}</span>
+                        <select id="cal-edit-cat-${esc(ev.id)}" class="text-[10.5px] font-bold bg-white border border-[#E5E0D5] rounded px-1.5 py-1 focus:outline-none focus:border-[#1E2D5A] shrink-0">
+                          ${WRITABLE_CAL_CATEGORIES.map(c => `<option value="${c}" ${ev.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+                        </select>
                         <input id="cal-edit-title-${esc(ev.id)}" type="text" value="${esc(ev.title)}" class="flex-1 min-w-0 text-xs bg-white border border-[#E5E0D5] rounded px-2 py-1 focus:outline-none focus:border-[#1E2D5A]" />
                       </div>
                       <div class="flex items-center gap-1.5 flex-wrap">
@@ -2042,6 +2044,7 @@
     async function saveEditCalendarEvent(id) {
       const ev = state.events.find(x => x.id === id);
       if (!ev) return;
+      const catEl = document.getElementById(`cal-edit-cat-${id}`);
       const titleEl = document.getElementById(`cal-edit-title-${id}`);
       const allDayEl = document.getElementById(`cal-edit-allday-${id}`);
       const startEl = document.getElementById(`cal-edit-start-${id}`);
@@ -2051,45 +2054,70 @@
       const nextTitle = titleEl ? titleEl.value.trim() : '';
       if (!nextTitle) return;
 
+      const prevCat = ev.category;
+      const prevCalId = ev.calendarId;
+      const prevGcalEventId = ev.gcalEventId;
+      const nextCat = (catEl && WRITABLE_CAL_CATEGORIES.includes(catEl.value)) ? catEl.value : prevCat;
+      const isCategoryChanged = nextCat !== prevCat;
+
       const isAllDay = allDayEl ? allDayEl.checked : !ev.startTime;
       const nextStart = isAllDay ? '' : normalizeTimeInput(startEl?.value, '09:00');
       const nextEnd = isAllDay ? '' : normalizeTimeInput(endEl?.value, addMinutesToTimeStr(nextStart, 50));
       const nextDesc = descEl ? descEl.value.trim() : (ev.description || '');
 
+      ev.category = nextCat;
+      ev.gcal = CATEGORY_TO_GCAL[nextCat] || '기본';
       ev.title = nextTitle;
       ev.startTime = nextStart;
       ev.endTime = nextEnd;
       ev.description = nextDesc;
-      if (ev.category === '수업·면학') {
+
+      if (nextCat === '수업·면학') {
         const parsed = parseLessonTitle(nextTitle);
         ev.subject = parsed.subject;
         ev.className = parsed.className;
         ev.isStudyHall = parsed.isStudyHall;
         ev.isExam = parsed.isExam;
+      } else {
+        delete ev.subject;
+        delete ev.className;
+        delete ev.isStudyHall;
+        delete ev.isExam;
       }
 
       let linkedProject = null;
+      let detachProject = null;
       if (ev.workProjectId) {
-        linkedProject = (state.workProjects || []).find(p => p.id === ev.workProjectId);
-        if (linkedProject) {
-          linkedProject.name = ev.title;
-          linkedProject.memo = ev.description;
+        const foundProj = (state.workProjects || []).find(p => p.id === ev.workProjectId);
+        if (foundProj) {
+          if (nextCat === '업무') {
+            linkedProject = foundProj;
+            linkedProject.name = ev.title;
+            linkedProject.memo = ev.description;
+          } else {
+            // 업무 프로젝트에서 다른 속성으로 이동 시 프로젝트 목표일 연결 해제
+            detachProject = foundProj;
+            detachProject.targetDate = '';
+            detachProject.gcalEventId = '';
+            delete ev.workProjectId;
+          }
         }
       }
 
       state.editingCalendarEventId = null;
-      saveState('일정이 수정되었습니다');
+      saveState(isCategoryChanged ? `일정 속성이 [${nextCat}]로 변경되었습니다` : '일정이 수정되었습니다');
       renderAll();
 
       if (isLiveMode()) {
         try {
-          if (linkedProject) {
+          if (linkedProject && !isCategoryChanged) {
             await pushWorkProjectUpsert(linkedProject);
-          } else if (ev.gcalEventId) {
-            await callGasApi('updateCalendarEvent', {
-              calendarId: ev.calendarId,
-              gcalEventId: ev.gcalEventId,
-              category: ev.category,
+          } else if (prevGcalEventId) {
+            const res = await callGasApi('updateCalendarEvent', {
+              calendarId: prevCalId,
+              gcalEventId: prevGcalEventId,
+              category: prevCat,
+              targetCategory: nextCat,
               date: ev.date,
               isAllDay,
               startTime: nextStart,
@@ -2098,6 +2126,14 @@
               description: ev.description,
               done: ev.done
             });
+            if (res?.moved && res.movedEvent) {
+              Object.assign(ev, res.movedEvent);
+              saveState();
+              renderAll();
+            }
+            if (detachProject) {
+              await pushWorkProjectUpsert(detachProject);
+            }
           }
         } catch (err) {
           showToast('일정 수정 동기화 실패: ' + err.message, true);
