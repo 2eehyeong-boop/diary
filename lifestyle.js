@@ -1,6 +1,23 @@
 // =========================================================================
 // TAB 4: 일상 — 비대칭 3등분 (24% 주간 컨트롤 : 43% 버튼 필터 + 5열 아카이브 : 33% 6행+3:4썸네일 전용 기록장)
 // =========================================================================
+const FALLBACK_LIFE_TAG_MAP = {
+  '독서·기록': '독서',
+  '독서기록': '독서',
+  '일상 회고': '일상',
+  '일상회고': '일상',
+  '아이디어·스크랩': '탐구',
+  '아이디어스크랩': '탐구',
+  '주간 결산': '주간결산',
+};
+
+function safeNormalizeLifeTag(tag) {
+  if (typeof normalizeLifeTagName === 'function') return normalizeLifeTagName(tag);
+  const raw = String(tag || '').trim();
+  if (!raw) return '일상';
+  return FALLBACK_LIFE_TAG_MAP[raw] || raw;
+}
+
 const CULTURE_GENRES = ['영화', '음악', '전시', '공연', '게임', '시리즈'];
 
 const LIFE_SCHEMAS = {
@@ -121,7 +138,7 @@ let lifeCategoryPickerOpen = false;
 let lifeQuickAddTagOverride = null;
 
 function getLifeSchema(tag) {
-  const norm = normalizeLifeTagName(tag);
+  const norm = safeNormalizeLifeTag(tag);
   return LIFE_SCHEMAS[norm] || LIFE_SCHEMAS['일상'];
 }
 
@@ -285,7 +302,7 @@ function serializeLifeNoteData(tag, data) {
 }
 
 function getLifeCardSummaryChip(note) {
-  const normTag = normalizeLifeTagName(note.tag);
+  const normTag = safeNormalizeLifeTag(note.tag);
   const schema = getLifeSchema(normTag);
   const data = parseLifeNoteData(normTag, note.body);
   const key = schema.summaryKey;
@@ -426,8 +443,12 @@ function renderLifeTopRowsHtml(noteId, schema, data) {
 
 function renderLifestyle() {
   const days = ['일', '월', '화', '수', '목', '금', '토'];
-  const lifeCats = state.lifeCategories;
-  const goalTags = state.weeklyGoalTags;
+  const lifeCats = Array.isArray(state.lifeCategories) && state.lifeCategories.length > 0
+    ? state.lifeCategories
+    : (typeof getDefaultLifeCategories === 'function' ? getDefaultLifeCategories() : []);
+  const goalTags = Array.isArray(state.weeklyGoalTags) ? state.weeklyGoalTags : [];
+  if (!Array.isArray(state.lifeNotes)) state.lifeNotes = [];
+  if (!Array.isArray(state.lifeTrackers)) state.lifeTrackers = [];
 
   // Dynamic month options from lifeNotes (YYYY-MM descending)
   const monthSet = new Set([TODAY_STR.slice(0, 7)]);
@@ -436,10 +457,10 @@ function renderLifestyle() {
   });
   const monthOptions = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
 
-  const activeFilter = state.lifeNoteFilter === '전체' ? '전체' : normalizeLifeTagName(state.lifeNoteFilter);
+  const activeFilter = state.lifeNoteFilter === '전체' ? '전체' : safeNormalizeLifeTag(state.lifeNoteFilter);
 
   const filteredNotes = state.lifeNotes.filter(n => {
-    const noteTag = normalizeLifeTagName(n.tag);
+    const noteTag = safeNormalizeLifeTag(n.tag);
     if (activeFilter !== '전체' && noteTag !== activeFilter) return false;
     if (state.lifeMonthFilter && state.lifeMonthFilter !== '전체') {
       if (!n.date || !n.date.startsWith(state.lifeMonthFilter)) return false;
@@ -603,7 +624,7 @@ function renderLifestyle() {
                 const isSelected = selectedNote && selectedNote.id === n.id;
                 const displayImg = (n.resolvedPhotoUrl || n.photoUrl || '').trim();
                 const hasPhoto = Boolean(displayImg);
-                const normTag = normalizeLifeTagName(n.tag);
+                const normTag = safeNormalizeLifeTag(n.tag);
                 const catBadgeCls = getCategoryBadgeClass(lifeCats, normTag);
                 const subChip = !hasPhoto ? getLifeCardSummaryChip(n) : '';
                 if (hasPhoto) {
@@ -650,7 +671,7 @@ function renderLifestyle() {
   if (!selectedNote) {
     col3Inner = `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex items-center justify-center text-xs text-[#99948B]">가운데 아카이브에서 일상 기록을 선택하면 분류별 전용 기록장이 열립니다.</div>`;
   } else {
-    const noteTag = normalizeLifeTagName(selectedNote.tag);
+    const noteTag = safeNormalizeLifeTag(selectedNote.tag);
     const schema = getLifeSchema(noteTag);
     const data = parseLifeNoteData(noteTag, selectedNote.body);
     const selectedDisplayImg = (selectedNote.resolvedPhotoUrl || selectedNote.photoUrl || '').trim();
@@ -784,7 +805,7 @@ function toggleLifeCategoryPicker() {
 }
 
 function cycleQuickLifeTag() {
-  const activeFilter = state.lifeNoteFilter === '전체' ? '전체' : normalizeLifeTagName(state.lifeNoteFilter);
+  const activeFilter = state.lifeNoteFilter === '전체' ? '전체' : safeNormalizeLifeTag(state.lifeNoteFilter);
   if (activeFilter !== '전체') {
     showToast(`[${activeFilter}] 필터가 선택되어 있습니다`);
     return;
@@ -801,8 +822,8 @@ function cycleQuickLifeTag() {
 function changeSelectedLifeNoteCategory(id, nextTag) {
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
-  const prevTag = normalizeLifeTagName(note.tag);
-  const normNext = normalizeLifeTagName(nextTag);
+  const prevTag = safeNormalizeLifeTag(note.tag);
+  const normNext = safeNormalizeLifeTag(nextTag);
   lifeCategoryPickerOpen = false;
   if (prevTag === normNext) {
     renderAll();
@@ -833,7 +854,7 @@ function changeSelectedLifeNoteCategory(id, nextTag) {
 function updateLifeField(id, fieldKey, val) {
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
-  const normTag = normalizeLifeTagName(note.tag);
+  const normTag = safeNormalizeLifeTag(note.tag);
   const data = parseLifeNoteData(normTag, note.body);
   data[fieldKey] = val;
   note.body = serializeLifeNoteData(normTag, data);
@@ -844,7 +865,7 @@ function updateLifeField(id, fieldKey, val) {
 function setLifeFieldRating(id, ratingKey, score) {
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
-  const normTag = normalizeLifeTagName(note.tag);
+  const normTag = safeNormalizeLifeTag(note.tag);
   const data = parseLifeNoteData(normTag, note.body);
   const cur = parseInt(data[ratingKey], 10) || 0;
   data[ratingKey] = cur === score ? '' : String(score);
@@ -857,7 +878,7 @@ function setLifeFieldRating(id, ratingKey, score) {
 function toggleLifeGenreChip(id, fieldKey, genre) {
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
-  const normTag = normalizeLifeTagName(note.tag);
+  const normTag = safeNormalizeLifeTag(note.tag);
   const data = parseLifeNoteData(normTag, note.body);
   data[fieldKey] = data[fieldKey] === genre ? '' : genre;
   note.body = serializeLifeNoteData(normTag, data);
@@ -873,7 +894,7 @@ function handleLifeHashtagKey(e, id, fieldKey) {
   if (!raw) return;
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
-  const normTag = normalizeLifeTagName(note.tag);
+  const normTag = safeNormalizeLifeTag(note.tag);
   const data = parseLifeNoteData(normTag, note.body);
   const tags = parseHashtagList(data[fieldKey]);
   raw.split(/\s+/).forEach(tok => {
@@ -891,7 +912,7 @@ function handleLifeHashtagKey(e, id, fieldKey) {
 function removeLifeHashtag(id, fieldKey, tagIdx) {
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
-  const normTag = normalizeLifeTagName(note.tag);
+  const normTag = safeNormalizeLifeTag(note.tag);
   const data = parseLifeNoteData(normTag, note.body);
   const tags = parseHashtagList(data[fieldKey]);
   tags.splice(tagIdx, 1);
@@ -918,18 +939,18 @@ function formatLifePriceField(id, fieldKey, inputEl) {
 // =========================================================================
 function setLifeMonthFilter(ym) {
   state.lifeMonthFilter = ym || '전체';
-  scrollResetKeys.add('life-notes-grid');
+  if (typeof scrollResetKeys !== 'undefined') scrollResetKeys.add('life-notes-grid');
   renderAll();
 }
 
 function setLifeNoteFilter(tag) {
   state.lifeNoteFilter = tag;
   lifeCategoryPickerOpen = false;
-  scrollResetKeys.add('life-notes-grid');
+  if (typeof scrollResetKeys !== 'undefined') scrollResetKeys.add('life-notes-grid');
   // Auto-select first note matching the chosen category so right editor switches template immediately
-  const normFilter = tag === '전체' ? '전체' : normalizeLifeTagName(tag);
+  const normFilter = tag === '전체' ? '전체' : safeNormalizeLifeTag(tag);
   const matched = state.lifeNotes.filter(n => {
-    if (normFilter !== '전체' && normalizeLifeTagName(n.tag) !== normFilter) return false;
+    if (normFilter !== '전체' && safeNormalizeLifeTag(n.tag) !== normFilter) return false;
     if (state.lifeMonthFilter && state.lifeMonthFilter !== '전체') {
       if (!n.date || !n.date.startsWith(state.lifeMonthFilter)) return false;
     }
@@ -1105,7 +1126,7 @@ async function addQuickLifeNote(e) {
   const title = titleInput.value.trim();
   if (!title) return;
 
-  const activeFilter = state.lifeNoteFilter === '전체' ? '전체' : normalizeLifeTagName(state.lifeNoteFilter);
+  const activeFilter = state.lifeNoteFilter === '전체' ? '전체' : safeNormalizeLifeTag(state.lifeNoteFilter);
   const tag = activeFilter !== '전체'
     ? activeFilter
     : (lifeQuickAddTagOverride || (state.lifeCategories.some(c => c.name === '일상') ? '일상' : (state.lifeCategories[0]?.name || '일상')));
@@ -1179,7 +1200,7 @@ function updateSelectedLifeNoteField(id, field, value, shouldRender = false) {
 async function saveToastLifeNoteDetail(id) {
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
-  const normTag = normalizeLifeTagName(note.tag);
+  const normTag = safeNormalizeLifeTag(note.tag);
   const schema = getLifeSchema(normTag);
   const data = parseLifeNoteData(normTag, note.body);
 

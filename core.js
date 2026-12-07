@@ -1280,6 +1280,7 @@ function renderAll(options = {}) {
     root.innerHTML = `
       <div class="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
         <div class="text-sm font-bold text-[#C85A53]">화면을 표시하는 중 오류가 발생했습니다.</div>
+        <div class="text-[11px] text-[#6B6760] max-w-md break-words bg-[#F6F4EE] border border-[#E5E0D5] rounded-lg px-3 py-1.5">${esc(err?.message || String(err))}</div>
         <button type="button" onclick="openConnectionModal()" class="px-4 py-2 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">연결 설정 열기</button>
       </div>
     `;
