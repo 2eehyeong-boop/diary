@@ -40,20 +40,16 @@ function renderMonthlySeamless() {
 
       // 상단 분류 토글에서 숨김 처리된 항목은 기본 달력 칸에서만 제외 (선택 날짜 일정 관리 패널에는 모두 유지)
       const visibleDayEvents = dayEvents.filter(e => !hiddenCats.includes(e.category));
-      // 기본 달력에서는 수업·면학 중 '근무'가 포함된 일정은 시수에서 분리해 개별 일정으로 표시
-      const isDutyEvent = (e) => String(e.title || '').includes('근무');
-      const lessonEvents = visibleDayEvents.filter(e => e.category === '수업·면학' && !isDutyEvent(e));
-      const otherEvents = visibleDayEvents.filter(e => e.category !== '수업·면학' || isDutyEvent(e));
+      // 기본 달력에서는 수업·면학 중 '근무'·'시험'이 포함된 일정만 개별 일정으로 표시하고 나머지는 날짜 옆 미니 숫자로 요약
+      const isSpecialLessonEvent = (e) => /근무|시험/.test(String(e.title || '')) || Boolean(e.isExam);
+      const lessonEvents = visibleDayEvents.filter(e => e.category === '수업·면학' && !isSpecialLessonEvent(e));
+      const otherEvents = visibleDayEvents.filter(e => e.category !== '수업·면학' || isSpecialLessonEvent(e));
 
-      let lessonSummaryHtml = '';
+      let lessonMiniCountHtml = '';
       if (lessonEvents.length > 0) {
-        const lessonTooltip = lessonEvents.map(e => (e.startTime ? e.startTime + ' ' : '') + e.title).join('\n');
+        const lessonTooltip = `수업·면학 ${lessonEvents.length}건\n` + lessonEvents.map(e => (e.startTime ? e.startTime + ' ' : '') + e.title).join('\n');
         const allDone = lessonEvents.every(e => e.done);
-        lessonSummaryHtml = `
-          <div class="text-[10.5px] sm:text-[11px] px-1 sm:px-1.5 py-0.5 rounded truncate leading-tight font-medium chip-수업·면학 ${allDone ? 'opacity-45' : ''}" title="${esc(lessonTooltip)}">
-            *${lessonEvents.length}시수
-          </div>
-        `;
+        lessonMiniCountHtml = `<span class="text-[9.5px] font-semibold text-[#8C867C] bg-[#EFECE4]/80 px-1.5 py-[0.5px] rounded-full leading-tight ${allDone ? 'opacity-45' : ''}" title="${esc(lessonTooltip)}">${lessonEvents.length}</span>`;
       }
 
       cellsHtml += `
@@ -64,10 +60,9 @@ function renderMonthlySeamless() {
           class="cal-drop-cell border-b border-r border-[#E5E0D5] p-1 sm:p-1.5 cursor-pointer transition-colors flex flex-col overflow-hidden ${isSelected ? 'bg-[#EEF3FA] ring-2 ring-inset ring-[#1E2D5A]/45' : isToday ? 'bg-[#FBF6E8] hover:bg-[#F7F1DD]' : 'bg-[#FCFBF8] hover:bg-[#F6F4EE]'}">
           <div class="flex items-center justify-between mb-0.5 sm:mb-1 shrink-0">
             <span class="text-xs font-bold w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded-full ${isToday ? 'bg-[#1E2D5A] text-white' : numColor}">${dayNum}</span>
-            ${isToday ? `<span class="hidden sm:inline text-[9.5px] font-bold text-[#1E2D5A] tracking-tight">TODAY</span>` : ''}
+            ${(isToday || lessonMiniCountHtml) ? `<div class="flex items-center gap-1">${isToday ? `<span class="hidden sm:inline text-[9.5px] font-bold text-[#1E2D5A] tracking-tight">TODAY</span>` : ''}${lessonMiniCountHtml}</div>` : ''}
           </div>
           <div data-scroll-key="cal-cell-${dateStr}" class="space-y-0.5 sm:space-y-1 overflow-y-auto paper-scroll flex-1 pr-0.5">
-            ${lessonSummaryHtml}
             ${otherEvents.map(ev => {
               const isReadOnly = Boolean(ev.readOnly) || READONLY_CAL_CATEGORIES.includes(ev.category);
               const timePrefix = ev.startTime ? `<span class="opacity-75 text-[10px]">${ev.startTime}</span> ` : '';

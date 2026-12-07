@@ -9,12 +9,16 @@ function renderLesson() {
   const weekStartStr = monToFri[0].date;
   const weekEndStr = monToFri[4].date;
 
-  // Nearest 8 upcoming academic events (no scrollbar, no count badge)
+  // Nearest 10 upcoming academic + duty('근무') events (night & weekend included, no scrollbar)
+  const isDutySchedule = (e) => String(e.title || '').includes('근무');
   const academicEvents = state.events
-    .filter(e => e.category === '학사일정' && e.date >= TODAY_STR)
+    .filter(e => e.date >= TODAY_STR && (e.category === '학사일정' || isDutySchedule(e)))
     .slice()
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(0, 8);
+    .sort((a, b) => {
+      if (a.date !== b.date) return a.date.localeCompare(b.date);
+      return (a.startTime || '').localeCompare(b.startTime || '');
+    })
+    .slice(0, 10);
 
   // Map this week's 수업·면학 events with overlap/연강 spans
   const cellStartMap = Array.from({ length: slots.length }, () => [[], [], [], [], []]);
@@ -101,21 +105,26 @@ function renderLesson() {
   const selectedSlotMeta = selectedSlotEv ? (sessionMap[selectedSlotEv.id] || null) : null;
   const links = Array.isArray(state.lessonLinks) ? state.lessonLinks : [];
 
-  // COL 1 (20%): 학사일정(최근 8건 고정 칸 무스크롤) + 관련 링크 + 수업 자유메모
-  const fixedAcademicSlots = Array.from({ length: 8 }, (_, idx) => academicEvents[idx] || null);
+  // COL 1 (20%): 학사 · 근무(최근 10건 고정 칸 무스크롤) + 관련 링크 + 수업 자유메모
+  const fixedAcademicSlots = Array.from({ length: 10 }, (_, idx) => academicEvents[idx] || null);
   const col1 = `
     <section class="w-full lg:w-[20%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2.5 lg:overflow-hidden min-w-0">
-      <!-- 1) 학사일정 (가장 가까운 8건 고정 칸, 빈 칸도 높이 유지, 스크롤 없음) -->
+      <!-- 1) 학사 · 근무 (가장 가까운 10건 고정 칸, 빈 칸도 높이 유지, 스크롤 없음) -->
       <div class="bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col gap-1 overflow-hidden shrink-0">
-        <h3 class="text-xs font-bold text-[#1E2D5A] mb-0.5 shrink-0">학사일정</h3>
-        <div class="flex flex-col gap-1 overflow-hidden">
-          ${fixedAcademicSlots.map(ev => ev
-            ? `<div class="h-[25px] flex items-center gap-1.5 text-[10.5px] px-2 rounded-md bg-[#F6F4EE] leading-tight shrink-0" title="${esc(ev.date + ' · ' + ev.title)}">
-                <span class="text-[10px] font-bold text-[#1E2D5A] shrink-0">${ev.date.slice(5)}</span>
-                <span class="font-medium text-[#2C2B28] truncate flex-1">${esc(ev.title)}</span>
-              </div>`
-            : `<div class="h-[25px] px-2 rounded-md bg-[#FCFBF7] border border-dashed border-[#EFECE4] shrink-0"></div>`
-          ).join('')}
+        <h3 class="text-xs font-bold text-[#1E2D5A] mb-0.5 shrink-0">학사 · 근무</h3>
+        <div class="flex flex-col gap-[3px] overflow-hidden">
+          ${fixedAcademicSlots.map(ev => {
+            if (!ev) {
+              return `<div class="h-[23px] px-2 rounded-md bg-[#FCFBF7] border border-dashed border-[#EFECE4] shrink-0"></div>`;
+            }
+            const isDuty = isDutySchedule(ev);
+            const timeInfo = ev.startTime ? ` ${ev.startTime}${ev.endTime ? '~' + ev.endTime : ''}` : '';
+            const tooltip = `${ev.date}${timeInfo} · ${ev.title}${ev.description ? '\n' + ev.description : ''}`;
+            return `<div class="h-[23px] flex items-center gap-1.5 text-[10.5px] px-2 rounded-md leading-tight shrink-0 ${isDuty ? 'bg-[#FCEAE8] border border-[#F2C8C4]/80' : 'bg-[#F6F4EE]'}" title="${esc(tooltip)}">
+                <span class="text-[10px] font-bold shrink-0 ${isDuty ? 'text-[#A8322B]' : 'text-[#1E2D5A]'}">${ev.date.slice(5)}</span>
+                <span class="truncate flex-1 ${isDuty ? 'font-semibold text-[#8F2822]' : 'font-medium text-[#2C2B28]'}">${esc(ev.title)}</span>
+              </div>`;
+          }).join('')}
         </div>
       </div>
 
