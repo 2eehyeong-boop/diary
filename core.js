@@ -319,10 +319,11 @@ function applyBootstrapData(data) {
     }
   });
 
-  state.lifeCategories = (Array.isArray(data.lifeCategories) && data.lifeCategories.length > 0)
-    ? data.lifeCategories
-    : getDefaultLifeCategories();
-  state.lifeNotes = Array.isArray(data.lifeNotes) ? data.lifeNotes : [];
+  state.lifeCategories = mergeLifeCategoriesWithPresets(data.lifeCategories);
+  state.lifeNotes = (Array.isArray(data.lifeNotes) ? data.lifeNotes : []).map(n => ({
+    ...n,
+    tag: normalizeLifeTagName(n.tag)
+  }));
 
   if (data.auxState && typeof data.auxState === 'object') {
     if (typeof data.auxState.freePeriodMemo === 'string') state.freePeriodMemo = data.auxState.freePeriodMemo;
@@ -425,13 +426,61 @@ function getDefaultWorkCategories() {
   ];
 }
 
+const LEGACY_LIFE_TAG_MAP = {
+  '독서·기록': '독서',
+  '독서기록': '독서',
+  '일상 회고': '일상',
+  '일상회고': '일상',
+  '아이디어·스크랩': '탐구',
+  '아이디어스크랩': '탐구',
+  '주간 결산': '주간결산',
+};
+
+function normalizeLifeTagName(tag) {
+  const raw = String(tag || '').trim();
+  if (!raw) return '일상';
+  return LEGACY_LIFE_TAG_MAP[raw] || raw;
+}
+
 function getDefaultLifeCategories() {
   return [
-    { id: 'lc-1', name: '독서·기록', color: 'yellow' },
-    { id: 'lc-2', name: '일상 회고', color: 'purple' },
-    { id: 'lc-3', name: '아이디어·스크랩', color: 'green' },
-    { id: 'lc-4', name: '주간 결산', color: 'blue' },
+    { id: 'lc-1', name: '탐구', color: 'red' },
+    { id: 'lc-2', name: '독서', color: 'orange' },
+    { id: 'lc-3', name: '일상', color: 'yellow' },
+    { id: 'lc-4', name: '여행', color: 'green' },
+    { id: 'lc-5', name: '문화', color: 'blue' },
+    { id: 'lc-6', name: '소비', color: 'purple' },
+    { id: 'lc-7', name: '주간결산', color: 'pink' },
   ];
+}
+
+function mergeLifeCategoriesWithPresets(rawCats) {
+  const presets = getDefaultLifeCategories();
+  const rawList = Array.isArray(rawCats) ? rawCats : [];
+  const rawByName = new Map();
+  rawList.forEach(c => {
+    const mappedName = normalizeLifeTagName(c?.name);
+    if (mappedName && !rawByName.has(mappedName)) {
+      rawByName.set(mappedName, { id: c.id || ('lc-' + mappedName), name: mappedName, color: c.color || 'default' });
+    }
+  });
+
+  const merged = presets.map(p => {
+    const existing = rawByName.get(p.name);
+    return {
+      id: existing?.id || p.id,
+      name: p.name,
+      color: p.color,
+    };
+  });
+
+  const presetNames = new Set(presets.map(p => p.name));
+  rawByName.forEach((c, name) => {
+    if (!presetNames.has(name)) {
+      merged.push(c);
+    }
+  });
+  return merged;
 }
 
 function getDefaultLessonLinks() {
@@ -689,8 +738,9 @@ function loadState() {
       merged.workProjects = mergeUnifiedWorkProjects([], merged.workProjects, merged.workCategories);
     }
     if (!Array.isArray(merged.workLinks)) merged.workLinks = defaults.workLinks;
-    if (!Array.isArray(merged.lifeCategories) || merged.lifeCategories.length === 0) merged.lifeCategories = defaults.lifeCategories;
+    merged.lifeCategories = mergeLifeCategoriesWithPresets(merged.lifeCategories);
     if (!Array.isArray(merged.lifeNotes)) merged.lifeNotes = defaults.lifeNotes;
+    else merged.lifeNotes = merged.lifeNotes.map(n => ({ ...n, tag: normalizeLifeTagName(n.tag) }));
     if (!Array.isArray(merged.weeklyGoalTags)) merged.weeklyGoalTags = defaults.weeklyGoalTags;
     if (!Array.isArray(merged.lifeTrackers)) merged.lifeTrackers = defaults.lifeTrackers;
     if (!Array.isArray(merged.lessonLinks)) merged.lessonLinks = defaults.lessonLinks;
@@ -1413,7 +1463,9 @@ function openManageCategoriesModal(type) {
       </div>
     `;
     document.getElementById('modal-footer').innerHTML = `
-      <span class="text-[11px] text-[#8C867C]">${cfg.footerHint}</span>
+      <div class="flex items-center gap-2">
+        ${type === 'life' ? `<button type="button" onclick="resetLifeCategoriesToPreset()" class="px-2.5 py-1 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#F2EFE8] text-[11px] font-semibold text-[#1E2D5A] cursor-pointer">7분류(빨주노초파보분) 노션 반영</button>` : `<span class="text-[11px] text-[#8C867C]">${cfg.footerHint}</span>`}
+      </div>
       <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">완료</button>
     `;
   };
@@ -1466,6 +1518,15 @@ function deleteManagedCategory(type, catId) {
 
   saveState(`분류가 삭제되고 기존 ${cfg.itemLabel}는 [${fallbackName}]로 이동됨`);
   syncCategoriesToNotion(type);
+  renderAll();
+  window._refreshActiveCatModal?.();
+}
+
+
+function resetLifeCategoriesToPreset() {
+  state.lifeCategories = getDefaultLifeCategories();
+  saveState('일상 7개 분류(빨·주·노·초·파·보·분)가 적용되었습니다');
+  syncCategoriesToNotion('life');
   renderAll();
   window._refreshActiveCatModal?.();
 }
