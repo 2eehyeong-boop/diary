@@ -433,14 +433,17 @@
     const debounceTimers = {};
     let deferredInstallPrompt = null;
 
-    // Long-press trackers (Link boxes & Timetable Slot)
+    // Long-press trackers & Scroll preservation runtime state
     let linkPressTimer = null;
     let linkLongPressTriggered = false;
     let slotPressTimer = null;
     let slotLongPressTriggered = false;
     let scrollToSelectedSession = false;
+    let shouldAutoScrollCurriculum = true;
+    let lastRenderedTab = null;
+    let scrollResetKeys = new Set();
 
-    // Drag-and-drop runtime state (Calendar & Timetable)
+    // Drag-and-drop runtime state (Calendar, Timetable, Work Roadmap)
     let draggedCalEventId = null;
     let draggedTimetableInfo = null; // { eventId, span }
     let draggedWorkProjectId = null;
@@ -618,7 +621,19 @@
       state.workCategories = (Array.isArray(data.workCategories) && data.workCategories.length > 0)
         ? data.workCategories
         : getDefaultWorkCategories();
-      state.workTasks = Array.isArray(data.workTasks) ? data.workTasks : [];
+      state.workTasks = (Array.isArray(data.workTasks) ? data.workTasks : []).map(t => ({
+        ...t,
+        syncCalendar: Boolean(t.syncCalendar || t.gcalEventId),
+      }));
+      const workByGcal = {};
+      state.workTasks.forEach(t => {
+        if (t.gcalEventId) workByGcal[t.gcalEventId] = t.id;
+      });
+      state.events.forEach(ev => {
+        if (ev.gcalEventId && workByGcal[ev.gcalEventId]) {
+          ev.workTaskId = workByGcal[ev.gcalEventId];
+        }
+      });
 
       state.lifeCategories = (Array.isArray(data.lifeCategories) && data.lifeCategories.length > 0)
         ? data.lifeCategories
@@ -932,6 +947,7 @@
           title: '구글 캘린더 · 노션 실제 연동 시작하기',
           dueDate: TODAY_STR,
           status: '진행 중',
+          syncCalendar: false,
           memo: '우측 하단 설정(⚙) 버튼에서 웹 앱 URL과 PIN을 입력하세요.',
           specialNote: '연결 즉시 내 구글 캘린더 6종과 노션 DB 데이터가 자동으로 채워집니다.',
           nextYearNote: '크롬·엣지 주소창의 앱 설치 아이콘을 누르면 작업표시줄에 독립 프로그램처럼 고정됩니다.'
@@ -942,6 +958,7 @@
           title: '학술제 탐구계획서 양식 공지 완료',
           dueDate: monDate,
           status: '완료',
+          syncCalendar: false,
           memo: '학생용 안내문 배포 끝',
           specialNote: '',
           nextYearNote: ''
@@ -952,6 +969,7 @@
           title: '미배정 단순 행정 확인 건',
           dueDate: thuDate,
           status: '시작 전',
+          syncCalendar: false,
           memo: '프로젝트에 아직 배정하지 않은 일반 업무 예시',
           specialNote: '',
           nextYearNote: ''
@@ -1081,7 +1099,8 @@
       const isStudyHall = title.includes('면학') || title.includes('자습');
       const isExam = title.includes('시험');
       const isFreePeriod = title.includes('공강');
-      const isExcluded = isStudyHall || isExam || isFreePeriod;
+      const isDuty = title.includes('근무');
+      const isExcluded = isStudyHall || isExam || isFreePeriod || isDuty;
 
       let subject = title;
       let className = '';
@@ -1089,13 +1108,13 @@
       const parenMatch = title.match(/^(.+?)\s*\(([^()]+)\)\s*$/);
       if (parenMatch) {
         const inside = parenMatch[2].trim();
-        if (!isExcluded && inside !== '면학' && inside !== '자습' && inside !== '시험') {
+        if (!isExcluded && inside !== '면학' && inside !== '자습' && inside !== '시험' && inside !== '근무') {
           subject = parenMatch[1].trim();
           className = inside;
         }
       }
 
-      return { subject, className, isStudyHall, isExam, isFreePeriod, isExcluded };
+      return { subject, className, isStudyHall, isExam, isFreePeriod, isDuty, isExcluded };
     }
 
     function subjectClass(cell, exactSubject = '') {
@@ -1226,13 +1245,15 @@
       const isStudyHall = Boolean(ev.isStudyHall) || parsed.isStudyHall;
       const isExam = Boolean(ev.isExam) || parsed.isExam;
       const isFreePeriod = parsed.isFreePeriod;
-      const isExcluded = isFreePeriod || isStudyHall || isExam;
+      const isDuty = parsed.isDuty;
+      const isExcluded = isFreePeriod || isStudyHall || isExam || isDuty;
       return {
         subject: parsed.subject,
         className: isExcluded ? '' : parsed.className,
         isStudyHall,
         isExam,
         isFreePeriod,
+        isDuty,
         isExcluded,
       };
     }
@@ -1374,8 +1395,42 @@
       }
     }
 
+    function syncWorkTaskCalendarEventLocal(task, serverCalEv = null) {
+      if (!task) return;
+      const existing = state.events.find(e => e.workTaskId === task.id || (task.gcalEventId && e.gcalEventId === task.gcalEventId));
+      if (task.syncCalendar && task.dueDate) {
+        if (serverCalEv) {
+          state.events = state.events.filter(e => e.workTaskId !== task.id && (!serverCalEv.gcalEventId || e.gcalEventId !== serverCalEv.gcalEventId));
+          state.events.push({ ...serverCalEv, workTaskId: task.id, done: task.status === '완료' });
+          if (serverCalEv.gcalEventId) task.gcalEventId = serverCalEv.gcalEventId;
+        } else if (existing) {
+          existing.title = task.title;
+          existing.date = task.dueDate;
+          existing.description = task.memo || '';
+          existing.done = task.status === '완료';
+          existing.workTaskId = task.id;
+        } else {
+          state.events.push({
+            id: 'ev-wt-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+            date: task.dueDate,
+            startTime: '',
+            endTime: '',
+            title: task.title,
+            description: task.memo || '',
+            category: '업무',
+            gcal: CATEGORY_TO_GCAL['업무'],
+            workTaskId: task.id,
+            gcalEventId: task.gcalEventId || '',
+            done: task.status === '완료',
+          });
+        }
+      } else {
+        state.events = state.events.filter(e => e.workTaskId !== task.id && (!task.gcalEventId || e.gcalEventId !== task.gcalEventId));
+      }
+    }
+
     // =========================================================================
-    // 5. CORE SHELL & 4-TAB INDEX RENDERING (RESPONSIVE OPTION 1)
+    // 5. CORE SHELL & 4-TAB INDEX RENDERING (SCROLL & CURSOR PRESERVED)
     // =========================================================================
     function renderIndexTabs() {
       const nav = document.getElementById('index-tabs');
@@ -1394,40 +1449,97 @@
 
     function switchTab(tabId) {
       state.activeTab = tabId;
+      if (tabId === 'lesson') shouldAutoScrollCurriculum = true;
       saveState();
       renderAll();
     }
 
-    function renderAll() {
+    function renderAll(options = {}) {
       const root = document.getElementById('pages-root');
       if (!root) return;
+
+      const isSameTab = lastRenderedTab === state.activeTab && !options.resetScroll;
+      const savedScrolls = new Map();
+      let savedFocus = null;
+
+      if (isSameTab) {
+        const scrollEls = root.querySelectorAll('.paper-scroll, textarea');
+        scrollEls.forEach((el, idx) => {
+          const key = el.dataset.scrollKey || el.id || `auto-scroll-${idx}`;
+          if (!scrollResetKeys.has(key)) {
+            savedScrolls.set(key, { top: el.scrollTop, left: el.scrollLeft });
+          }
+        });
+
+        const active = document.activeElement;
+        if (active && root.contains(active) && active.id && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+          savedFocus = {
+            id: active.id,
+            start: typeof active.selectionStart === 'number' ? active.selectionStart : null,
+            end: typeof active.selectionEnd === 'number' ? active.selectionEnd : null,
+            scrollTop: active.scrollTop,
+          };
+        }
+      }
+      scrollResetKeys.clear();
 
       try {
         renderIndexTabs();
         updateSyncIndicator();
 
+        const animCls = isSameTab ? '' : 'fade-quick';
+
         if (state.activeTab === 'monthly') {
           root.innerHTML = `
-            <div class="flex-1 flex flex-col min-w-0 h-full p-2.5 sm:p-3.5 lg:p-4 overflow-hidden fade-quick relative">
+            <div class="flex-1 flex flex-col min-w-0 h-full p-2.5 sm:p-3.5 lg:p-4 overflow-hidden ${animCls} relative">
               ${renderMonthlySeamless()}
             </div>
           `;
-          return;
+        } else {
+          let contentHtml = '';
+          if (state.activeTab === 'lesson') contentHtml = renderLesson();
+          else if (state.activeTab === 'work') contentHtml = renderWork();
+          else if (state.activeTab === 'lifestyle') contentHtml = renderLifestyle();
+
+          root.innerHTML = `
+            <div class="flex-1 flex min-w-0 h-full overflow-hidden ${animCls}">
+              ${contentHtml}
+            </div>
+          `;
         }
 
-        let contentHtml = '';
-        if (state.activeTab === 'lesson') contentHtml = renderLesson();
-        else if (state.activeTab === 'work') contentHtml = renderWork();
-        else if (state.activeTab === 'lifestyle') contentHtml = renderLifestyle();
+        lastRenderedTab = state.activeTab;
 
-        root.innerHTML = `
-          <div class="flex-1 flex min-w-0 h-full overflow-hidden fade-quick">
-            ${contentHtml}
-          </div>
-        `;
+        if (isSameTab && savedScrolls.size > 0) {
+          const nextScrollEls = root.querySelectorAll('.paper-scroll, textarea');
+          nextScrollEls.forEach((el, idx) => {
+            const key = el.dataset.scrollKey || el.id || `auto-scroll-${idx}`;
+            const pos = savedScrolls.get(key);
+            if (pos) {
+              el.scrollTop = pos.top;
+              el.scrollLeft = pos.left;
+            }
+          });
+        }
 
-        if (state.activeTab === 'lesson' && state.lessonRightMode !== 'freePeriod') {
+        if (savedFocus) {
+          const targetEl = document.getElementById(savedFocus.id);
+          if (targetEl) {
+            targetEl.focus({ preventScroll: true });
+            if (savedFocus.start !== null && typeof targetEl.setSelectionRange === 'function') {
+              try {
+                targetEl.setSelectionRange(savedFocus.start, savedFocus.end ?? savedFocus.start);
+              } catch (e) {}
+            }
+            targetEl.scrollTop = savedFocus.scrollTop;
+          }
+        }
+
+        if (state.activeTab === 'lesson' && state.lessonRightMode !== 'freePeriod' && shouldAutoScrollCurriculum) {
+          shouldAutoScrollCurriculum = false;
           requestAnimationFrame(() => scrollCurriculumToCurrentWeek());
+        } else {
+          shouldAutoScrollCurriculum = false;
         }
       } catch (err) {
         console.error('화면 렌더링 오류:', err);
@@ -1439,7 +1551,6 @@
         `;
       }
     }
-
     // =========================================================================
     // 6. TAB 1: 달력 — 4등분 (75% Left Calendar : 25% Right Selected Date Manager)
     // =========================================================================
@@ -1482,9 +1593,10 @@
 
           // 상단 분류 토글에서 숨김 처리된 항목은 기본 달력 칸에서만 제외 (선택 날짜 일정 관리 패널에는 모두 유지)
           const visibleDayEvents = dayEvents.filter(e => !hiddenCats.includes(e.category));
-          // 기본 달력에서는 수업·면학 캘린더의 모든 일정(수업·면학·시험·동아리 등)을 구분 없이 개수로 합산하여 '*N시수'로 표시
-          const lessonEvents = visibleDayEvents.filter(e => e.category === '수업·면학');
-          const otherEvents = visibleDayEvents.filter(e => e.category !== '수업·면학');
+          // 기본 달력에서는 수업·면학 중 '근무'가 포함된 일정은 시수에서 분리해 개별 일정으로 표시
+          const isDutyEvent = (e) => String(e.title || '').includes('근무');
+          const lessonEvents = visibleDayEvents.filter(e => e.category === '수업·면학' && !isDutyEvent(e));
+          const otherEvents = visibleDayEvents.filter(e => e.category !== '수업·면학' || isDutyEvent(e));
 
           let lessonSummaryHtml = '';
           if (lessonEvents.length > 0) {
@@ -1507,7 +1619,7 @@
                 <span class="text-xs font-bold w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded-full ${isToday ? 'bg-[#1E2D5A] text-white' : numColor}">${dayNum}</span>
                 ${isToday ? `<span class="hidden sm:inline text-[9.5px] font-bold text-[#1E2D5A] tracking-tight">TODAY</span>` : ''}
               </div>
-              <div class="space-y-0.5 sm:space-y-1 overflow-y-auto paper-scroll flex-1 pr-0.5">
+              <div data-scroll-key="cal-cell-${dateStr}" class="space-y-0.5 sm:space-y-1 overflow-y-auto paper-scroll flex-1 pr-0.5">
                 ${lessonSummaryHtml}
                 ${otherEvents.map(ev => {
                   const isReadOnly = Boolean(ev.readOnly) || READONLY_CAL_CATEGORIES.includes(ev.category);
@@ -1547,7 +1659,7 @@
           </div>
 
           <!-- Events on Selected Date (Full Detail: Time, Session, Description, Curriculum Topic, Draggable to Calendar) -->
-          <div class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1.5 pr-0.5">
+          <div data-scroll-key="cal-events-list" class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1.5 pr-0.5">
             ${selDayEvents.length === 0
               ? `<div class="p-4 text-center text-xs text-[#99948B] bg-[#FCFBF7] border border-[#EFECE4] rounded-lg">등록된 일정이 없습니다.</div>`
               : selDayEvents.map(ev => {
@@ -1634,7 +1746,7 @@
           </div>
 
           <!-- Quick Add Form (24h Direct Time Visible by Default + Description + Recurrence) -->
-          <form onsubmit="addCalendarEventDocked(event, '${selDate}')" class="pt-2.5 border-t border-[#E5E0D5] space-y-2 shrink-0 overflow-y-auto max-h-[54%] paper-scroll pr-0.5">
+          <form data-scroll-key="cal-quick-add" onsubmit="addCalendarEventDocked(event, '${selDate}')" class="pt-2.5 border-t border-[#E5E0D5] space-y-2 shrink-0 overflow-y-auto max-h-[54%] paper-scroll pr-0.5">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold text-[#6B6760]">일정 추가</span>
               <button type="button" onclick="toggleDockRecurrenceBox()" class="text-[10.5px] font-semibold text-[#1E2D5A] hover:underline cursor-pointer">반복 설정 ▾</button>
@@ -1699,7 +1811,7 @@
       `;
 
       return `
-        <div class="flex-1 flex flex-col lg:flex-row gap-3 min-h-0 overflow-y-auto lg:overflow-hidden paper-scroll">
+        <div data-scroll-key="monthly-root" class="flex-1 flex flex-col lg:flex-row gap-3 min-h-0 overflow-y-auto lg:overflow-hidden paper-scroll">
           <!-- LEFT 75%: Monthly Calendar -->
           <div class="w-full lg:w-[75%] min-h-[480px] lg:min-h-0 flex flex-col min-w-0">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-[#E5E0D5] shrink-0">
@@ -1748,7 +1860,7 @@
       const next = new Date(state.calendarYear, state.calendarMonth + delta, 1);
       state.calendarYear = next.getFullYear();
       state.calendarMonth = next.getMonth();
-      renderAll();
+      renderAll({ resetScroll: true });
       ensureCalendarMonthLoaded(state.calendarYear, state.calendarMonth);
     }
 
@@ -1758,7 +1870,7 @@
       state.selectedCalendarDate = TODAY_STR;
       dockRecWeekdays = new Set([NOW_DATE.getDay()]);
       state.editingCalendarEventId = null;
-      renderAll();
+      renderAll({ resetScroll: true });
     }
 
     function toggleCalendarCategoryVisibility(cat) {
@@ -1774,6 +1886,9 @@
     }
 
     function selectCalendarDate(dateStr) {
+      if (state.selectedCalendarDate !== dateStr) {
+        scrollResetKeys.add('cal-events-list');
+      }
       state.selectedCalendarDate = dateStr;
       const [y, m, d] = dateStr.split('-').map(Number);
       dockRecWeekdays = new Set([new Date(y, m - 1, d).getDay()]);
@@ -1821,9 +1936,13 @@
       state.selectedCalendarDate = targetDateStr;
 
       let linkedProject = null;
+      let linkedTask = null;
       if (ev.workProjectId) {
         linkedProject = (state.workProjects || []).find(p => p.id === ev.workProjectId);
         if (linkedProject) linkedProject.targetDate = targetDateStr;
+      } else if (ev.workTaskId) {
+        linkedTask = (state.workTasks || []).find(t => t.id === ev.workTaskId);
+        if (linkedTask) linkedTask.dueDate = targetDateStr;
       }
 
       saveState(`일정을 ${targetDateStr}로 이동했습니다`);
@@ -1833,6 +1952,8 @@
         try {
           if (linkedProject) {
             await pushWorkProjectUpsert(linkedProject);
+          } else if (linkedTask) {
+            await pushWorkTaskUpdate(linkedTask);
           } else if (ev.gcalEventId) {
             await callGasApi('updateCalendarEvent', {
               calendarId: ev.calendarId,
@@ -2034,7 +2155,7 @@
       if (isLiveMode()) {
         try {
           if (linkedTask) {
-            await callGasApi('updateWorkTask', linkedTask);
+            await pushWorkTaskUpdate(linkedTask);
           } else if (ev.gcalEventId) {
             await callGasApi('updateCalendarEvent', {
               calendarId: ev.calendarId,
@@ -2105,6 +2226,9 @@
 
       let linkedProject = null;
       let detachProject = null;
+      let linkedTask = null;
+      let detachTask = null;
+
       if (ev.workProjectId) {
         const foundProj = (state.workProjects || []).find(p => p.id === ev.workProjectId);
         if (foundProj) {
@@ -2113,11 +2237,24 @@
             linkedProject.name = ev.title;
             linkedProject.memo = ev.description;
           } else {
-            // 업무 프로젝트에서 다른 속성으로 이동 시 프로젝트 목표일 연결 해제
             detachProject = foundProj;
             detachProject.targetDate = '';
             detachProject.gcalEventId = '';
             delete ev.workProjectId;
+          }
+        }
+      } else if (ev.workTaskId) {
+        const foundTask = (state.workTasks || []).find(t => t.id === ev.workTaskId);
+        if (foundTask) {
+          if (nextCat === '업무') {
+            linkedTask = foundTask;
+            linkedTask.title = ev.title;
+            linkedTask.memo = ev.description;
+          } else {
+            detachTask = foundTask;
+            detachTask.syncCalendar = false;
+            detachTask.gcalEventId = '';
+            delete ev.workTaskId;
           }
         }
       }
@@ -2130,6 +2267,8 @@
         try {
           if (linkedProject && !isCategoryChanged) {
             await pushWorkProjectUpsert(linkedProject);
+          } else if (linkedTask && !isCategoryChanged && isAllDay) {
+            await pushWorkTaskUpdate(linkedTask);
           } else if (prevGcalEventId) {
             const res = await callGasApi('updateCalendarEvent', {
               calendarId: prevCalId,
@@ -2151,6 +2290,8 @@
             }
             if (detachProject) {
               await pushWorkProjectUpsert(detachProject);
+            } else if (detachTask) {
+              await pushWorkTaskUpdate(detachTask);
             }
           }
         } catch (err) {
@@ -2164,11 +2305,18 @@
       if (!target) return;
 
       let linkedProject = null;
+      let linkedTask = null;
       if (target.workProjectId) {
         linkedProject = (state.workProjects || []).find(p => p.id === target.workProjectId);
         if (linkedProject) {
           linkedProject.targetDate = '';
           linkedProject.gcalEventId = '';
+        }
+      } else if (target.workTaskId) {
+        linkedTask = (state.workTasks || []).find(t => t.id === target.workTaskId);
+        if (linkedTask) {
+          linkedTask.syncCalendar = false;
+          linkedTask.gcalEventId = '';
         }
       }
       state.events = state.events.filter(x => x.id !== id);
@@ -2187,6 +2335,8 @@
           }
           if (linkedProject) {
             await pushWorkProjectUpsert(linkedProject);
+          } else if (linkedTask) {
+            await pushWorkTaskUpdate(linkedTask);
           }
         } catch (err) {
           showToast('일정 삭제 동기화 실패: ' + err.message, true);
@@ -2195,7 +2345,7 @@
     }
 
     // =========================================================================
-    // 7. TAB 2: 수업 — 비대칭 3등분 (22% 좌 허브 : 32% 중 시간표 : 46% 우 진도표 50% + 2열 성찰 50%)
+    // 7. TAB 2: 수업 — 비대칭 3등분 (20% 좌 허브 : 40% 중 시간표 : 40% 우 진도표 50% + 2열 성찰 50%)
     // =========================================================================
     function renderLesson() {
       const sessionMap = computeLessonSessions();
@@ -2297,7 +2447,7 @@
       const selectedSlotMeta = selectedSlotEv ? (sessionMap[selectedSlotEv.id] || null) : null;
       const links = Array.isArray(state.lessonLinks) ? state.lessonLinks : [];
 
-      // COL 1 (22%): 학사일정(최근 8건 고정 칸 무스크롤) + 관련 링크 + 수업 자유메모
+      // COL 1 (20%): 학사일정(최근 8건 고정 칸 무스크롤) + 관련 링크 + 수업 자유메모
       const fixedAcademicSlots = Array.from({ length: 8 }, (_, idx) => academicEvents[idx] || null);
       const col1 = `
         <section class="w-full lg:w-[20%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2.5 lg:overflow-hidden min-w-0">
@@ -2321,7 +2471,7 @@
               <h3 class="text-xs font-bold text-[#1E2D5A]">관련 링크</h3>
               <button type="button" onclick="openLinkModal('lesson', null)" class="text-[10.5px] font-semibold text-[#1E2D5A] hover:underline cursor-pointer">+ 추가</button>
             </div>
-            <div class="grid grid-cols-2 gap-1.5 max-h-[118px] overflow-y-auto paper-scroll pr-0.5">
+            <div data-scroll-key="lesson-links" class="grid grid-cols-2 gap-1.5 max-h-[118px] overflow-y-auto paper-scroll pr-0.5">
               ${links.map(lnk => `
                 <button type="button"
                   onpointerdown="handleLinkPointerDown(event, 'lesson', '${escJs(lnk.id)}')"
@@ -2341,7 +2491,7 @@
 
           <!-- 3) 수업 자유메모 -->
           <div class="flex-1 min-h-[120px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col overflow-hidden">
-            <textarea
+            <textarea id="lesson-scratchpad-box"
               oninput="updateStateText('lessonScratchpad', this.value)"
               placeholder="수업 관련 간단 메모, 인쇄물, 전달사항..."
               class="flex-1 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(state.lessonScratchpad || '')}</textarea>
@@ -2362,7 +2512,7 @@
           </div>
 
           <div class="flex-1 min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-1 flex flex-col overflow-hidden">
-            <div class="flex-1 min-h-0 overflow-x-auto overflow-y-auto lg:overflow-y-hidden paper-scroll">
+            <div data-scroll-key="lesson-timetable" class="flex-1 min-h-0 overflow-x-auto overflow-y-auto lg:overflow-y-hidden paper-scroll">
               <table class="w-full h-full border-collapse table-fixed min-w-[360px]" style="font-size: 9.5pt;">
                 <thead class="sticky top-0 bg-white z-10">
                   <tr class="border-b border-[#E5E0D5] text-[#6B6760]">
@@ -2450,7 +2600,7 @@
         </section>
       `;
 
-      // COL 3 (46%, Full Height): Top 50% 전체 진도표 + Bottom 50% 좌/우 반분할 성찰 노트 (OR 공강·면학 메모장)
+      // COL 3 (40%, Full Height): Top 50% 전체 진도표 + Bottom 50% 좌/우 반분할 성찰 노트 (OR 공강·면학 메모장)
       let col3Inner = '';
       if (state.lessonRightMode === 'freePeriod') {
         col3Inner = `
@@ -2470,7 +2620,7 @@
           ` : ''}
 
           <div class="flex-1 min-h-[260px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 flex flex-col space-y-2 overflow-hidden">
-            <textarea
+            <textarea id="free-period-memo-box"
               oninput="updateStateText('freePeriodMemo', this.value)"
               placeholder="공강 및 면학 시간에 처리할 학습지 인쇄, 학생 상담, 다음 수업 준비 사항을 자유롭게 기록하세요..."
               class="flex-1 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-3 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(state.freePeriodMemo || '')}</textarea>
@@ -2520,7 +2670,7 @@
                           <span>${secNum}차시</span>${hasRefl ? `<span class="inline-block w-1.5 h-1.5 rounded-full bg-[#3A7856] ml-1 align-middle"></span>` : ''}
                         </td>
                         <td class="py-1 px-2 border-r border-[#EFECE4]">
-                          <input type="text"
+                          <input id="cur-topic-${secNum}" type="text"
                             value="${esc(topicsForSubj[secNum] || '')}"
                             onclick="event.stopPropagation(); if (${activeSession} !== ${secNum}) selectCurriculumSession(${secNum});"
                             oninput="updateCurriculumTopic('${escJs(activeSubj)}', ${secNum}, this.value)"
@@ -2590,7 +2740,7 @@
       `;
 
       return `
-        <div class="flex-1 flex flex-col lg:flex-row min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
+        <div data-scroll-key="lesson-root" class="flex-1 flex flex-col lg:flex-row min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
           ${col1}${col2}${col3}
         </div>
       `;
@@ -3040,12 +3190,14 @@
       const [y, m, d] = state.lessonWeekStart.split('-').map(Number);
       const next = new Date(y, m - 1, d + daysDelta);
       state.lessonWeekStart = formatLocalYmd(next);
+      shouldAutoScrollCurriculum = true;
       renderAll();
       ensureCalendarMonthLoaded(next.getFullYear(), next.getMonth());
     }
 
     function resetLessonWeek() {
       state.lessonWeekStart = CURRENT_WEEK_SUNDAY;
+      shouldAutoScrollCurriculum = true;
       renderAll();
     }
 
@@ -3053,6 +3205,7 @@
       state.selectedCurriculumSubject = subj;
       state.selectedLessonEventId = null;
       state.lessonRightMode = 'curriculum';
+      shouldAutoScrollCurriculum = true;
 
       const sessionMap = computeLessonSessions();
       const weekDates = getWeekDatesFromSunday(state.lessonWeekStart);
@@ -3071,6 +3224,8 @@
     function selectCurriculumSession(secNum) {
       state.selectedSessionNum = secNum;
       state.lessonRightMode = 'curriculum';
+      scrollResetKeys.add('sr-reflection-box');
+      scrollResetKeys.add('sr-reaction-box');
       renderAll();
     }
 
@@ -3137,6 +3292,7 @@
         }
       }
     }
+
     function openLessonSlotInlineAdd(dateStr, periodIdx) {
       state.lessonSlotAddTarget = { date: dateStr, periodIdx };
       renderAll();
@@ -3218,6 +3374,7 @@
         if (meta.session) {
           state.selectedSessionNum = meta.session;
           scrollToSelectedSession = true;
+          shouldAutoScrollCurriculum = true;
         }
       }
       renderAll();
@@ -3225,6 +3382,7 @@
 
     function switchLessonToCurriculum() {
       state.lessonRightMode = 'curriculum';
+      shouldAutoScrollCurriculum = true;
       renderAll();
     }
 
@@ -3259,7 +3417,6 @@
         }
       }
     }
-
     // =========================================================================
     // 8. TAB 3: 업무 — 비대칭 3등분 (27% 로드맵 프로젝트 : 39% 업무 보드+프로젝트 메모 : 34% 달력·링크 + 상세)
     // =========================================================================
@@ -3317,7 +3474,7 @@
         state.selectedWorkTaskId = selectedTask.id;
       }
 
-      // Mini Calendar Calculation (Moved to Col 3 Top-Left)
+      // Mini Calendar Calculation (Col 3 Top-Left)
       const mYear = state.workMiniCalYear ?? TODAY_YEAR;
       const mMonth = typeof state.workMiniCalMonth === 'number' ? state.workMiniCalMonth : TODAY_MONTH;
       const mFirstDay = new Date(mYear, mMonth, 1).getDay();
@@ -3349,7 +3506,7 @@
               <button type="button" onclick="openWorkProjectModal(null)" class="px-2 py-0.5 rounded-md bg-[#F6F4EE] hover:bg-[#EAE6DC] border border-[#E5E0D5] text-[10.5px] font-semibold text-[#1E2D5A] cursor-pointer shrink-0">+ 프로젝트</button>
             </div>
 
-            <!-- 좌: 미배정 업무 보기 / 우: 전체 업무 보기 (N건 표시 없음) -->
+            <!-- 좌: 미배정 업무 보기 / 우: 전체 업무 보기 -->
             <div class="grid grid-cols-2 gap-1.5 shrink-0">
               <button type="button" onclick="selectWorkProject('__UNASSIGNED__')"
                 class="px-2 py-1.5 rounded-lg border text-[11px] font-bold text-center cursor-pointer transition-colors ${isUnassignedMode ? 'bg-[#1E2D5A] text-white border-[#1E2D5A]' : 'bg-[#FCFBF7] text-[#4E4A43] border-[#E5E0D5] hover:bg-[#F2EFE8]'}">
@@ -3362,7 +3519,7 @@
             </div>
 
             <!-- Compact 2-Line Project Cards (Draggable to Reorder) -->
-            <div class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1.5 pr-0.5">
+            <div data-scroll-key="work-roadmap" class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1.5 pr-0.5">
               ${projects.length === 0
                 ? `<div class="p-4 text-center text-[11px] text-[#99948B] bg-[#FCFBF7] border border-dashed border-[#E5E0D5] rounded-lg">상단 '+ 프로젝트'로 새 프로젝트를 추가하세요.</div>`
                 : projects.map(p => {
@@ -3412,10 +3569,10 @@
         </section>
       `;
 
-      // COL 2 (39%): 업무 실행 보드 (분류/별표 삭제, 선택 프로젝트로 즉시 추가) + 하단 프로젝트 메모 (통짜, 노션 연동)
+      // COL 2 (39%): 업무 실행 보드 (맨 뒤 별표 클릭 시 달력 표시) + 하단 프로젝트 메모
       const col2 = `
         <section class="w-full lg:w-[39%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2.5 lg:overflow-hidden min-w-0">
-          <!-- 상단 상태 필터 바 (전체 분류 / + 분류 버튼 삭제) -->
+          <!-- 상단 상태 필터 바 -->
           <div class="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
             <div class="flex items-center gap-1.5 min-w-0">
               ${activeProject
@@ -3435,15 +3592,15 @@
             </div>
           </div>
 
-          <!-- 빠른 추가 폼 (현재 선택한 프로젝트에 자동 추가, 별표 삭제) -->
+          <!-- 빠른 추가 폼 (현재 선택한 프로젝트에 자동 추가) -->
           <form onsubmit="addQuickWorkTask(event)" class="bg-white border border-[#E5E0D5] rounded-xl p-2 flex items-center gap-1.5 shrink-0">
             <input id="wt-quick-title" type="text" placeholder="${activeProject ? `[${esc(activeProject.name)}]에 새 업무 추가...` : '새 미배정 업무 이름...'}" class="flex-1 min-w-0 text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1E2D5A]" />
             <input id="wt-quick-date" type="date" value="${TODAY_STR}" class="text-[11px] bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 py-1.5 text-[#4E4A43] focus:outline-none shrink-0" />
             <button type="submit" class="px-3 py-1.5 rounded-lg bg-[#1E2D5A] hover:bg-[#152144] text-white text-[11px] font-semibold cursor-pointer shrink-0">추가</button>
           </form>
 
-          <!-- 업무 목록 (별표 삭제, 한 줄 업무메모 유지) -->
-          <div class="flex-1 min-h-[180px] lg:min-h-0 overflow-y-auto paper-scroll space-y-1.5 pr-0.5">
+          <!-- 업무 목록 (맨 뒤 별표 클릭 시 달력에 추가/해제) -->
+          <div data-scroll-key="work-tasks" class="flex-1 min-h-[180px] lg:min-h-0 overflow-y-auto paper-scroll space-y-1.5 pr-0.5">
             ${filteredTasks.length === 0
               ? `<div class="p-6 text-center text-xs text-[#99948B] bg-white border border-[#E5E0D5] rounded-xl">조건에 해당하는 업무가 없습니다.</div>`
               : filteredTasks.map(t => {
@@ -3463,10 +3620,16 @@
                         <div data-work-memo-preview="${esc(t.id)}" class="text-[10.5px] text-[#8C867C] truncate leading-tight mt-0.5 ${isDone ? 'opacity-65' : ''} ${memoText ? '' : 'hidden'}">${esc(memoText)}</div>
                       </div>
                     </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
+                    <div class="flex items-center gap-1 shrink-0">
                       ${dday ? `<span class="text-[10.5px] font-bold ${dday === 'D-Day' || dday.startsWith('D+') ? 'text-[#C85A53]' : 'text-[#6B6760]'}">${dday}</span>` : ''}
                       ${t.dueDate ? `<span class="hidden xl:inline text-[10.5px] text-[#8C867C]">${t.dueDate.slice(5)}</span>` : ''}
                       <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${getWorkStatusBadgeClass(t.status)}">${esc(t.status)}</span>
+                      <button type="button"
+                        onclick="event.stopPropagation(); toggleWorkTaskStar('${escJs(t.id)}')"
+                        title="${t.syncCalendar ? '달력 표시 중 (클릭하여 해제)' : '클릭하여 달력에 추가'}"
+                        class="text-sm leading-none px-1 py-0.5 rounded hover:bg-[#FBF4E4] cursor-pointer transition-colors ${t.syncCalendar ? 'text-[#D4A738]' : 'text-[#C8C2B8] hover:text-[#D4A738]'}">
+                        ${t.syncCalendar ? '★' : '☆'}
+                      </button>
                     </div>
                   </div>
                 `;
@@ -3518,7 +3681,7 @@
                 <h3 class="text-[11px] font-bold text-[#1E2D5A]">행정 링크</h3>
                 <button type="button" onclick="openLinkModal('work', null)" class="text-[10px] font-semibold text-[#1E2D5A] hover:underline cursor-pointer">+ 추가</button>
               </div>
-              <div class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1 pr-0.5">
+              <div data-scroll-key="work-links" class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1 pr-0.5">
                 ${workLinks.map(lnk => `
                   <button type="button"
                     onpointerdown="handleLinkPointerDown(event, 'work', '${escJs(lnk.id)}')"
@@ -3537,7 +3700,7 @@
             </div>
           </div>
 
-          <!-- 하단: 선택한 업무 상세 카드 (별표 삭제) -->
+          <!-- 하단: 선택한 업무 상세 카드 -->
           ${!selectedTask
             ? `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex items-center justify-center text-xs text-[#99948B]">가운데 목록에서 업무를 선택하면 상세 내용을 편집할 수 있습니다.</div>`
             : `
@@ -3547,6 +3710,12 @@
                     oninput="updateSelectedWorkTaskField('${escJs(selectedTask.id)}', 'title', this.value, false)"
                     onchange="updateSelectedWorkTaskField('${escJs(selectedTask.id)}', 'title', this.value, true)"
                     class="flex-1 min-w-0 text-sm font-bold text-[#1E2D5A] bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1E2D5A]" />
+                  <button type="button"
+                    onclick="toggleWorkTaskStar('${escJs(selectedTask.id)}')"
+                    title="${selectedTask.syncCalendar ? '달력 표시 중 (클릭하여 해제)' : '클릭하여 달력에 추가'}"
+                    class="px-2 py-1.5 rounded-lg border text-sm leading-none cursor-pointer transition-colors shrink-0 ${selectedTask.syncCalendar ? 'bg-[#FBF4E4] border-[#EAD9AF] text-[#D4A738]' : 'bg-[#FCFBF7] border-[#E5E0D5] text-[#B5AFA5] hover:text-[#D4A738]'}">
+                    ${selectedTask.syncCalendar ? '★' : '☆'}
+                  </button>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -3599,7 +3768,7 @@
       `;
 
       return `
-        <div class="flex-1 flex flex-col lg:flex-row min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
+        <div data-scroll-key="work-root" class="flex-1 flex flex-col lg:flex-row min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
           ${col1}${col2}${col3}
         </div>
       `;
@@ -3753,6 +3922,7 @@
 
     function selectWorkProject(projectId) {
       state.selectedWorkProjectId = projectId || '';
+      scrollResetKeys.add('work-tasks');
       saveState();
       renderAll();
     }
@@ -3874,12 +4044,48 @@
 
     function setWorkStatusFilter(st) {
       state.workStatusFilter = st;
+      scrollResetKeys.add('work-tasks');
       renderAll();
+    }
+
+    async function toggleWorkTaskStar(id) {
+      const task = state.workTasks.find(t => t.id === id);
+      if (!task) return;
+      const nextVal = !Boolean(task.syncCalendar);
+      task.syncCalendar = nextVal;
+      if (nextVal && !task.dueDate) {
+        task.dueDate = TODAY_STR;
+      }
+      syncWorkTaskCalendarEventLocal(task);
+      saveState(nextVal ? `달력(${task.dueDate})에 업무가 추가되었습니다` : '달력에서 업무 표시가 해제되었습니다');
+      renderAll();
+
+      if (isLiveMode()) {
+        try {
+          if (debounceTimers[`work::${id}`]) clearTimeout(debounceTimers[`work::${id}`]);
+          await pushWorkTaskUpdate(task);
+        } catch (err) {
+          showToast('달력 별표 동기화 실패: ' + err.message, true);
+        }
+      }
     }
 
     async function pushWorkTaskUpdate(task) {
       if (!isLiveMode() || !task || String(task.id).startsWith('temp-')) return;
-      await callGasApi('updateWorkTask', { ...task, syncCalendar: false });
+      const res = await callGasApi('updateWorkTask', {
+        ...task,
+        syncCalendar: Boolean(task.syncCalendar),
+      });
+      if (res?.task && typeof res.task.gcalEventId === 'string') {
+        task.gcalEventId = res.task.gcalEventId;
+      } else if (!task.syncCalendar) {
+        task.gcalEventId = '';
+      }
+      if (res?.calendarEvent) {
+        syncWorkTaskCalendarEventLocal(task, res.calendarEvent);
+      } else if (!task.syncCalendar) {
+        syncWorkTaskCalendarEventLocal(task, null);
+      }
       saveState();
     }
 
@@ -3910,6 +4116,8 @@
       };
       state.workTasks.unshift(newTask);
       state.selectedWorkTaskId = newTask.id;
+      scrollResetKeys.add('wd-special');
+      scrollResetKeys.add('wd-next');
       saveState(category ? `[${category}]에 새 업무가 추가되었습니다` : '새 미배정 업무가 추가되었습니다');
       renderAll();
 
@@ -3918,10 +4126,26 @@
           const res = await callGasApi('createWorkTask', newTask);
           if (res?.task) {
             const oldId = newTask.id;
-            Object.assign(newTask, res.task);
+            const wasEditedLocally =
+              newTask.title !== (res.task.title || '') ||
+              (newTask.memo || '') !== (res.task.memo || '') ||
+              (newTask.specialNote || '') !== (res.task.specialNote || '') ||
+              (newTask.nextYearNote || '') !== (res.task.nextYearNote || '') ||
+              (newTask.category || '') !== (res.task.category || '') ||
+              (newTask.status || '시작 전') !== (res.task.status || '시작 전') ||
+              (newTask.dueDate || '') !== (res.task.dueDate || '') ||
+              Boolean(newTask.syncCalendar) !== Boolean(res.task.syncCalendar);
+
+            newTask.id = res.task.id || newTask.id;
+            if (res.task.notionPageId) newTask.notionPageId = res.task.notionPageId;
+            if (res.task.gcalEventId) newTask.gcalEventId = res.task.gcalEventId;
             if (state.selectedWorkTaskId === oldId) state.selectedWorkTaskId = newTask.id;
+            if (res.calendarEvent) syncWorkTaskCalendarEventLocal(newTask, res.calendarEvent);
             saveState();
             renderAll();
+            if (wasEditedLocally) {
+              scheduleDebouncedSync(`work::${newTask.id}`, () => pushWorkTaskUpdate(newTask), 600);
+            }
           }
         } catch (err) {
           showToast('노션 업무 등록 실패: ' + err.message, true);
@@ -3930,6 +4154,10 @@
     }
 
     function selectWorkTask(id) {
+      if (state.selectedWorkTaskId !== id) {
+        scrollResetKeys.add('wd-special');
+        scrollResetKeys.add('wd-next');
+      }
       state.selectedWorkTaskId = id;
       saveState();
       renderAll();
@@ -3939,6 +4167,7 @@
       const task = state.workTasks.find(t => t.id === id);
       if (!task) return;
       task.status = task.status === '완료' ? '시작 전' : '완료';
+      if (task.syncCalendar) syncWorkTaskCalendarEventLocal(task);
       saveState(`업무 상태 [${task.status}] 반영됨`);
       renderAll();
 
@@ -3970,6 +4199,9 @@
           }
         });
       }
+      if (task.syncCalendar && ['title', 'dueDate', 'status', 'memo'].includes(field)) {
+        syncWorkTaskCalendarEventLocal(task);
+      }
       saveState(shouldRender ? '업무 내용이 저장됨' : null);
       if (shouldRender) renderAll();
 
@@ -3987,6 +4219,7 @@
       if (mEl) task.memo = mEl.value.trim();
       if (sEl) task.specialNote = sEl.value.trim();
       if (nEl) task.nextYearNote = nEl.value.trim();
+      if (task.syncCalendar) syncWorkTaskCalendarEventLocal(task);
       saveState('업무 상세 내용이 저장되었습니다');
       renderAll();
 
@@ -4003,6 +4236,7 @@
     async function deleteSelectedWorkTask(id) {
       const target = state.workTasks.find(t => t.id === id);
       state.workTasks = state.workTasks.filter(t => t.id !== id);
+      state.events = state.events.filter(e => e.workTaskId !== id && (!target?.gcalEventId || e.gcalEventId !== target.gcalEventId));
       if (state.selectedWorkTaskId === id) {
         state.selectedWorkTaskId = state.workTasks[0]?.id || null;
       }
@@ -4014,7 +4248,7 @@
           await callGasApi('deleteWorkTask', {
             id: target.id,
             notionPageId: target.notionPageId || target.id,
-            gcalEventId: ''
+            gcalEventId: target.gcalEventId || ''
           });
         } catch (err) {
           showToast('노션 업무 삭제 실패: ' + err.message, true);
@@ -4036,7 +4270,7 @@
     }
 
     // =========================================================================
-    // 9. TAB 4: 일상 — 비대칭 3등분 (24% 주간 컨트롤 : 43% 3열 아카이브 : 33% 작성 공간)
+    // 9. TAB 4: 일상 — 비대칭 3등분 (24% 주간 컨트롤 : 43% 5열 아카이브 : 33% 작성 공간)
     // =========================================================================
     function getMonthWeekLabel(dateStr) {
       const [y, m, d] = dateStr.split('-').map(Number);
@@ -4074,7 +4308,7 @@
         state.selectedLifeNoteId = selectedNote.id;
       }
 
-      // COL 1 (24%): 주간 목표 + 주간 결산 / 주간 루틴(밀착형) / 자유메모 (위시리스트 대체)
+      // COL 1 (24%): 주간 목표 + 주간 결산 / 주간 루틴(밀착형) / 자유메모
       const col1 = `
         <section class="w-full lg:w-[24%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2.5 lg:overflow-hidden min-w-0">
           <!-- 1. 주간 목표 + 주간 결산 -->
@@ -4086,7 +4320,7 @@
                 주간 결산
               </button>
             </div>
-            <div onclick="document.getElementById('weekly-goal-tag-input')?.focus()"
+            <div data-scroll-key="life-goal-tags" onclick="document.getElementById('weekly-goal-tag-input')?.focus()"
               class="min-h-[44px] max-h-[72px] overflow-y-auto paper-scroll p-1.5 rounded-lg bg-[#FCFBF7] border border-[#EFECE4] flex flex-wrap items-center gap-1 cursor-text">
               ${goalTags.map(g => `
                 <button type="button" onclick="event.stopPropagation(); deleteWeeklyGoalTag('${escJs(g.id)}')" title="클릭하여 삭제"
@@ -4103,7 +4337,7 @@
             </div>
           </div>
 
-          <!-- 2. 주간 루틴 (슬림 폭에 맞춰 루틴명 바로 옆에 일~토 체크박스 밀착) -->
+          <!-- 2. 주간 루틴 -->
           <div class="bg-white border border-[#E5E0D5] rounded-xl p-2.5 space-y-1.5 shrink-0">
             <div class="flex items-center justify-between">
               <h3 class="text-xs font-bold text-[#1E2D5A]">주간 루틴</h3>
@@ -4151,9 +4385,9 @@
             </div>
           </div>
 
-          <!-- 3. 자유메모 (기존 위시리스트 자리로 이동) -->
+          <!-- 3. 자유메모 -->
           <div class="flex-1 min-h-[160px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col overflow-hidden">
-            <textarea
+            <textarea id="life-scratchpad-box"
               oninput="updateStateText('lifeScratchpad', this.value)"
               placeholder="떠오르는 생각, 장보기 메모, 읽고 싶은 책 등 무엇이든 자유롭게 적어두세요..."
               class="flex-1 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(state.lifeScratchpad || '')}</textarea>
@@ -4188,7 +4422,7 @@
           </form>
 
           <!-- 5-Column 3:4 Portrait Feed Grid -->
-          <div class="flex-1 min-h-[260px] lg:min-h-0 overflow-y-auto paper-scroll pr-0.5">
+          <div data-scroll-key="life-notes-grid" class="flex-1 min-h-[260px] lg:min-h-0 overflow-y-auto paper-scroll pr-0.5">
             ${filteredNotes.length === 0
               ? `<div class="p-6 text-center text-xs text-[#99948B] bg-white border border-[#E5E0D5] rounded-xl">선택한 조건에 등록된 기록이 없습니다.</div>`
               : `<div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
@@ -4293,7 +4527,7 @@
       `;
 
       return `
-        <div class="flex-1 flex flex-col lg:flex-row min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
+        <div data-scroll-key="life-root" class="flex-1 flex flex-col lg:flex-row min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
           ${col1}${col2}${col3}
         </div>
       `;
@@ -4301,6 +4535,7 @@
 
     function setLifeMonthFilter(ym) {
       state.lifeMonthFilter = ym || '전체';
+      scrollResetKeys.add('life-notes-grid');
       renderAll();
     }
 
@@ -4410,6 +4645,7 @@
       state.lifeTrackers.forEach(tr => {
         tr.days = [false, false, false, false, false, false, false];
       });
+      scrollResetKeys.add('ln-detail-body');
 
       saveState(`[${title}] 저장 및 루틴 체크 초기화 완료`);
       renderAll();
@@ -4435,10 +4671,14 @@
 
     function setLifeNoteFilter(tag) {
       state.lifeNoteFilter = tag;
+      scrollResetKeys.add('life-notes-grid');
       renderAll();
     }
 
     function selectLifeNote(id) {
+      if (state.selectedLifeNoteId !== id) {
+        scrollResetKeys.add('ln-detail-body');
+      }
       state.selectedLifeNoteId = id;
       saveState();
       renderAll();
@@ -4472,6 +4712,7 @@
       };
       state.lifeNotes.unshift(newNote);
       state.selectedLifeNoteId = newNote.id;
+      scrollResetKeys.add('ln-detail-body');
       saveState('새 일상 기록이 추가됨');
       renderAll();
 
@@ -4480,10 +4721,24 @@
           const res = await callGasApi('createLifeNote', newNote);
           if (res?.note) {
             const oldId = newNote.id;
-            Object.assign(newNote, res.note);
+            const wasEditedLocally =
+              newNote.title !== (res.note.title || '') ||
+              (newNote.body || '') !== (res.note.body || '') ||
+              (newNote.photoUrl || '') !== (res.note.photoUrl || '') ||
+              (newNote.date || '') !== (res.note.date || '') ||
+              (newNote.tag || '') !== (res.note.tag || '');
+
+            newNote.id = res.note.id || newNote.id;
+            if (res.note.notionPageId) newNote.notionPageId = res.note.notionPageId;
+            if (res.note.resolvedPhotoUrl && !newNote.resolvedPhotoUrl) {
+              newNote.resolvedPhotoUrl = res.note.resolvedPhotoUrl;
+            }
             if (state.selectedLifeNoteId === oldId) state.selectedLifeNoteId = newNote.id;
             saveState();
             renderAll();
+            if (wasEditedLocally) {
+              scheduleDebouncedSync(`life::${newNote.id}`, () => pushLifeNoteUpdate(newNote, true), 600);
+            }
           }
         } catch (err) {
           showToast('노션 일상 기록 등록 실패: ' + err.message, true);
