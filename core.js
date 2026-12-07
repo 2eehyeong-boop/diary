@@ -1,0 +1,1627 @@
+// =========================================================================
+// 1. REAL-TIME DATE, ACADEMIC YEAR & CONNECTION CONSTANTS
+// =========================================================================
+const CONN_STORAGE_KEY = 'teacher_diary_gas_conn_v1';
+const LIVE_CACHE_KEY = 'teacher_diary_live_cache_v1';
+const DEMO_STORAGE_KEY = 'teacher_diary_demo_state_v2';
+
+function formatLocalYmd(dt) {
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getSundayOfWeek(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() - dt.getDay());
+  return formatLocalYmd(dt);
+}
+
+function getAcademicYearFromYmd(ymdStr) {
+  const [y, m] = String(ymdStr).split('-').map(Number);
+  return (m >= 3 ? y : y - 1) + '학년도';
+}
+
+function addMinutesToTimeStr(timeStr, mins) {
+  if (!timeStr || !/^\d{2}:\d{2}$/.test(timeStr)) return '';
+  const [hh, mm] = timeStr.split(':').map(Number);
+  const total = Math.min(23 * 60 + 59, hh * 60 + mm + mins);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+// Dynamic Real Today (Local System Time / KST)
+const NOW_DATE = new Date();
+const TODAY_STR = formatLocalYmd(NOW_DATE);
+const TODAY_YEAR = NOW_DATE.getFullYear();
+const TODAY_MONTH = NOW_DATE.getMonth(); // 0-indexed
+const TODAY_DAY = NOW_DATE.getDate();
+const CURRENT_WEEK_SUNDAY = getSundayOfWeek(TODAY_STR);
+const CURRENT_ACADEMIC_YEAR = getAcademicYearFromYmd(TODAY_STR);
+
+// Google Calendar Name Mapping (Updated to exact calendar names)
+const CATEGORY_TO_GCAL = {
+  '학사일정': '학사일정',
+  '수업·면학': '수업·면학',
+  '업무': '업무',
+  '개인': '기본',
+  '공휴일': '대한민국의 휴일',
+  '생일': '생일-기념일',
+};
+const WRITABLE_CAL_CATEGORIES = ['학사일정', '수업·면학', '업무', '개인'];
+const READONLY_CAL_CATEGORIES = ['공휴일', '생일'];
+
+// Exact 10 Notion Select Colors
+const NOTION_COLORS = [
+  { id: 'default', label: '기본' },
+  { id: 'gray', label: '회색' },
+  { id: 'brown', label: '갈색' },
+  { id: 'orange', label: '주황색' },
+  { id: 'yellow', label: '노란색' },
+  { id: 'green', label: '초록색' },
+  { id: 'blue', label: '파란색' },
+  { id: 'purple', label: '보라색' },
+  { id: 'pink', label: '분홍색' },
+  { id: 'red', label: '빨간색' },
+];
+
+const NOTION_DOT_COLORS = {
+  default: '#99948B',
+  gray: '#7D7972',
+  brown: '#8D6147',
+  orange: '#D97736',
+  yellow: '#D4A738',
+  green: '#3A7856',
+  blue: '#4A749C',
+  purple: '#7C5DB8',
+  pink: '#C45374',
+  red: '#C85A53',
+};
+
+// Configurable Period Slots (1~8교시 + 야간 1~3교시, editable start/end in 24h HH:MM)
+const DEFAULT_PERIOD_SLOTS = [
+  { id: 'p1', period: '1교시', start: '08:40', end: '09:30' },
+  { id: 'p2', period: '2교시', start: '09:40', end: '10:30' },
+  { id: 'p3', period: '3교시', start: '10:40', end: '11:30' },
+  { id: 'p4', period: '4교시', start: '11:40', end: '12:30' },
+  { id: 'p5', period: '5교시', start: '13:30', end: '14:20' },
+  { id: 'p6', period: '6교시', start: '14:30', end: '15:20' },
+  { id: 'p7', period: '7교시', start: '15:30', end: '16:20' },
+  { id: 'p8', period: '8교시', start: '16:30', end: '17:20' },
+  { id: 'n1', period: '야간 1교시', start: '18:30', end: '19:30' },
+  { id: 'n2', period: '야간 2교시', start: '19:40', end: '20:40' },
+  { id: 'n3', period: '야간 3교시', start: '20:50', end: '21:50' },
+];
+
+// 4 Index Tabs: 달력(파란색), 수업(초록색), 업무(빨간색), 일상(노란색)
+const TABS = [
+  { id: 'monthly', label: '달력', bg: '#DCE6F0', accent: '#A4BEDA', text: '#1E2D5A' },
+  { id: 'lesson', label: '수업', bg: '#DCE8E0', accent: '#A8C7B4', text: '#264D36' },
+  { id: 'work', label: '업무', bg: '#EFE0E2', accent: '#D8B3B8', text: '#633339' },
+  { id: 'lifestyle', label: '일상', bg: '#F4EBD5', accent: '#DFC78C', text: '#5A471E' },
+];
+
+// Connection & Sync Runtime State
+let connConfig = loadConnConfig();
+let syncMeta = {
+  status: 'idle',
+  pendingCount: 0,
+  lastSyncedAt: null,
+  lastError: '',
+  academicYear: CURRENT_ACADEMIC_YEAR,
+  loadedStartDate: '',
+  loadedEndDate: '',
+  loadedMonths: new Set(),
+};
+const debounceTimers = {};
+let deferredInstallPrompt = null;
+
+// Long-press trackers & Scroll preservation runtime state
+let linkPressTimer = null;
+let linkLongPressTriggered = false;
+let slotPressTimer = null;
+let slotLongPressTriggered = false;
+let scrollToSelectedSession = false;
+let shouldAutoScrollCurriculum = true;
+let lastRenderedTab = null;
+let scrollResetKeys = new Set();
+
+// Drag-and-drop runtime state (Calendar, Timetable, Work Roadmap)
+let draggedCalEventId = null;
+let draggedTimetableInfo = null; // { eventId, span }
+let draggedWorkProjectId = null;
+let workProjectDropPos = 'before'; // 'before' | 'after'
+
+// Calendar quick-add recurrence weekday state (defaults to today's weekday)
+let dockRecWeekdays = new Set([NOW_DATE.getDay()]);
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+});
+
+function loadConnConfig() {
+  try {
+    const raw = localStorage.getItem(CONN_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.apiUrl === 'string') {
+        return { apiUrl: parsed.apiUrl.trim(), pin: String(parsed.pin || '').trim() };
+      }
+    }
+  } catch (e) {}
+  return { apiUrl: '', pin: '' };
+}
+
+function saveConnConfig(apiUrl, pin) {
+  connConfig = { apiUrl: String(apiUrl || '').trim(), pin: String(pin || '').trim() };
+  try {
+    localStorage.setItem(CONN_STORAGE_KEY, JSON.stringify(connConfig));
+  } catch (e) {}
+}
+
+function isLiveMode() {
+  return Boolean(connConfig.apiUrl && connConfig.pin);
+}
+
+// =========================================================================
+// 2. GAS BACKEND API CLIENT & SYNC QUEUE
+// =========================================================================
+function updateSyncIndicator() {
+  const dot = document.getElementById('sync-status-dot');
+  const icon = document.getElementById('sync-icon-svg');
+  const btn = document.getElementById('btn-sync-flag');
+  if (!dot || !icon || !btn) return;
+
+  if (!isLiveMode()) {
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-[#99948B]';
+    icon.classList.remove('spin-sync');
+    btn.title = '미연결 (데모 모드) — 클릭하여 연결 설정';
+    return;
+  }
+
+  if (syncMeta.pendingCount > 0 || syncMeta.status === 'syncing') {
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500';
+    icon.classList.add('spin-sync');
+    btn.title = '구글 캘린더 · 노션 동기화 중...';
+  } else if (syncMeta.status === 'error') {
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-[#C85A53]';
+    icon.classList.remove('spin-sync');
+    btn.title = '동기화 오류: ' + (syncMeta.lastError || '네트워크 확인') + ' (클릭해 재시도)';
+  } else {
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+    icon.classList.remove('spin-sync');
+    const t = syncMeta.lastSyncedAt ? new Date(syncMeta.lastSyncedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '';
+    btn.title = `실시간 연동됨 (${syncMeta.academicYear}${t ? ' · ' + t : ''}) — 클릭하여 새로고침`;
+  }
+}
+
+async function callGasApi(action, payload = {}, overrideConn = null) {
+  const cfg = overrideConn || connConfig;
+  if (!cfg.apiUrl || !cfg.pin) {
+    throw new Error('서버 URL과 PIN을 먼저 설정해 주세요.');
+  }
+
+  syncMeta.pendingCount++;
+  syncMeta.status = 'syncing';
+  updateSyncIndicator();
+
+  try {
+    const res = await fetch(cfg.apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ pin: cfg.pin, action, payload }),
+      redirect: 'follow',
+    });
+
+    const text = await res.text();
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch (parseErr) {
+      throw new Error('GAS 응답을 해석할 수 없습니다. 웹 앱 액세스 권한이 [모든 사용자]인지 확인하세요.');
+    }
+
+    if (!json.ok) {
+      throw new Error(json.error || '서버 처리 중 오류가 발생했습니다.');
+    }
+
+    syncMeta.lastSyncedAt = json.syncedAt || new Date().toISOString();
+    syncMeta.lastError = '';
+    return json.data;
+  } catch (err) {
+    syncMeta.lastError = err.message || String(err);
+    syncMeta.status = 'error';
+    throw err;
+  } finally {
+    syncMeta.pendingCount = Math.max(0, syncMeta.pendingCount - 1);
+    if (syncMeta.pendingCount === 0 && syncMeta.status !== 'error') {
+      syncMeta.status = 'synced';
+    }
+    updateSyncIndicator();
+  }
+}
+
+function scheduleDebouncedSync(key, fn, delayMs = 1100) {
+  if (!isLiveMode()) return;
+  if (debounceTimers[key]) clearTimeout(debounceTimers[key]);
+  debounceTimers[key] = setTimeout(() => {
+    delete debounceTimers[key];
+    Promise.resolve(fn()).catch(err => {
+      console.error(`동기화 오류 [${key}]:`, err);
+      showToast('동기화 실패: ' + err.message, true);
+    });
+  }, delayMs);
+}
+
+function syncAuxStateDebounced() {
+  if (!isLiveMode()) return;
+  scheduleDebouncedSync('auxState', async () => {
+    await callGasApi('saveAuxState', {
+      freePeriodMemo: state.freePeriodMemo,
+      lessonScratchpad: state.lessonScratchpad,
+      lessonLinks: state.lessonLinks,
+      subjectColors: state.subjectColors,
+      periodSlots: state.periodSlots,
+      workProjects: state.workProjects,
+      workLinks: state.workLinks,
+      lifeScratchpad: state.lifeScratchpad,
+      weeklyGoalTags: state.weeklyGoalTags,
+      lifeTrackers: state.lifeTrackers,
+    });
+  }, 1000);
+}
+
+async function bootstrapFromServer(silent = false) {
+  if (!isLiveMode()) return;
+  try {
+    if (!silent) showToast('구글 캘린더 · 노션 데이터를 불러오는 중...');
+    const data = await callGasApi('bootstrap', {
+      academicYear: CURRENT_ACADEMIC_YEAR,
+    });
+    applyBootstrapData(data);
+    saveState();
+    renderAll();
+    if (!silent) showToast(`${data.academicYear || CURRENT_ACADEMIC_YEAR} 동기화 완료`);
+  } catch (err) {
+    console.error('Bootstrap 실패:', err);
+    showToast('불러오기 실패: ' + err.message, true);
+  }
+}
+
+function applyBootstrapData(data) {
+  if (!data) return;
+  syncMeta.academicYear = data.academicYear || CURRENT_ACADEMIC_YEAR;
+  syncMeta.loadedStartDate = data.academicRange?.startDate || '';
+  syncMeta.loadedEndDate = data.academicRange?.endDate || '';
+  syncMeta.loadedMonths.clear();
+
+  state.events = Array.isArray(data.events) ? data.events : [];
+  state.curriculumTopics = (data.curriculumTopics && typeof data.curriculumTopics === 'object') ? data.curriculumTopics : {};
+  state.sessionReflections = (data.sessionReflections && typeof data.sessionReflections === 'object') ? data.sessionReflections : {};
+  state.lessonPageMap = (data.lessonPageMap && typeof data.lessonPageMap === 'object') ? data.lessonPageMap : {};
+
+  state.workCategories = (Array.isArray(data.workCategories) && data.workCategories.length > 0)
+    ? data.workCategories
+    : getDefaultWorkCategories();
+  state.workTasks = (Array.isArray(data.workTasks) ? data.workTasks : []).map(t => ({
+    ...t,
+    syncCalendar: Boolean(t.syncCalendar || t.gcalEventId),
+  }));
+  const workByGcal = {};
+  state.workTasks.forEach(t => {
+    if (t.gcalEventId) workByGcal[t.gcalEventId] = t.id;
+  });
+  state.events.forEach(ev => {
+    if (ev.gcalEventId && workByGcal[ev.gcalEventId]) {
+      ev.workTaskId = workByGcal[ev.gcalEventId];
+    }
+  });
+
+  state.lifeCategories = (Array.isArray(data.lifeCategories) && data.lifeCategories.length > 0)
+    ? data.lifeCategories
+    : getDefaultLifeCategories();
+  state.lifeNotes = Array.isArray(data.lifeNotes) ? data.lifeNotes : [];
+
+  if (data.auxState && typeof data.auxState === 'object') {
+    if (typeof data.auxState.freePeriodMemo === 'string') state.freePeriodMemo = data.auxState.freePeriodMemo;
+    if (typeof data.auxState.lessonScratchpad === 'string') state.lessonScratchpad = data.auxState.lessonScratchpad;
+    if (Array.isArray(data.auxState.lessonLinks)) state.lessonLinks = data.auxState.lessonLinks;
+    if (Array.isArray(data.auxState.periodSlots) && data.auxState.periodSlots.length === DEFAULT_PERIOD_SLOTS.length) {
+      state.periodSlots = data.auxState.periodSlots;
+    }
+    if (Array.isArray(data.auxState.workLinks)) state.workLinks = data.auxState.workLinks;
+    if (typeof data.auxState.lifeScratchpad === 'string') state.lifeScratchpad = data.auxState.lifeScratchpad;
+    if (Array.isArray(data.auxState.weeklyGoalTags)) state.weeklyGoalTags = data.auxState.weeklyGoalTags;
+    if (Array.isArray(data.auxState.lifeTrackers)) {
+      state.lifeTrackers = data.auxState.lifeTrackers.map(tr => ({
+        name: String(tr?.name || '루틴'),
+        days: normalizeTrackerDays(tr?.days)
+      }));
+    }
+  }
+
+  // 프로젝트(행사 + 기존 분류 통합) 병합: 노션 프로젝트 DB + 보조 저장소 + 노션 업무 '분류' 선택 속성
+  const serverProjects = Array.isArray(data.workProjects) ? data.workProjects : [];
+  const auxProjects = (data.auxState && Array.isArray(data.auxState.workProjects)) ? data.auxState.workProjects : [];
+  const notionCats = Array.isArray(data.workCategories) ? data.workCategories : [];
+  state.workProjects = mergeUnifiedWorkProjects(serverProjects, auxProjects, notionCats);
+
+  // 과목 색상 병합 (보조 저장소 + 노션 '과목' 선택 속성 색상 동기화)
+  const mergedSubjectColors = { ...(state.subjectColors || {}) };
+  if (data.auxState && data.auxState.subjectColors && typeof data.auxState.subjectColors === 'object') {
+    Object.assign(mergedSubjectColors, data.auxState.subjectColors);
+  }
+  if (data.lessonSubjectColors && typeof data.lessonSubjectColors === 'object') {
+    Object.assign(mergedSubjectColors, data.lessonSubjectColors);
+  }
+  state.subjectColors = mergedSubjectColors;
+
+  if (!state.workTasks.some(t => t.id === state.selectedWorkTaskId)) {
+    state.selectedWorkTaskId = state.workTasks[0]?.id || null;
+  }
+  if (!state.lifeNotes.some(n => n.id === state.selectedLifeNoteId)) {
+    state.selectedLifeNoteId = state.lifeNotes[0]?.id || null;
+  }
+
+  const subjects = getAllAvailableSubjects();
+  if (subjects.length > 0 && !subjects.includes(state.selectedCurriculumSubject)) {
+    state.selectedCurriculumSubject = subjects[0];
+  }
+}
+
+async function ensureCalendarMonthLoaded(year, month) {
+  if (!isLiveMode()) return;
+  const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const startStr = `${monthKey}-01`;
+  const endDt = new Date(year, month + 1, 0);
+  const endStr = formatLocalYmd(endDt);
+
+  if (
+    syncMeta.loadedStartDate && syncMeta.loadedEndDate &&
+    startStr >= syncMeta.loadedStartDate && endStr <= syncMeta.loadedEndDate
+  ) {
+    return;
+  }
+  if (syncMeta.loadedMonths.has(monthKey)) return;
+
+  try {
+    const res = await callGasApi('getCalendarEvents', { startDate: startStr, endDate: endStr });
+    syncMeta.loadedMonths.add(monthKey);
+    const fetched = Array.isArray(res?.events) ? res.events : [];
+    state.events = state.events.filter(ev => !(ev.date >= startStr && ev.date <= endStr));
+    const workByGcal = {};
+    state.workTasks.forEach(t => { if (t.gcalEventId) workByGcal[t.gcalEventId] = t.id; });
+    fetched.forEach(ev => {
+      if (ev.gcalEventId && workByGcal[ev.gcalEventId]) ev.workTaskId = workByGcal[ev.gcalEventId];
+      state.events.push(ev);
+    });
+    saveState();
+    renderAll();
+  } catch (err) {
+    showToast('해당 월 일정 로드 실패: ' + err.message, true);
+  }
+}
+
+function manualCloudSync() {
+  if (!isLiveMode()) {
+    openConnectionModal();
+    return;
+  }
+  bootstrapFromServer(false);
+}
+
+// =========================================================================
+// 3. STATE INITIALIZATION (Live Cache or Clean Demo Fallback)
+// =========================================================================
+function getDefaultWorkCategories() {
+  return [
+    { id: 'wc-1', name: '방과후(토요)', color: 'gray' },
+    { id: 'wc-2', name: '방과후(평일)', color: 'yellow' },
+    { id: 'wc-3', name: '기초', color: 'green' },
+    { id: 'wc-4', name: '확대강사', color: 'blue' },
+    { id: 'wc-5', name: '기타', color: 'pink' },
+  ];
+}
+
+function getDefaultLifeCategories() {
+  return [
+    { id: 'lc-1', name: '독서·기록', color: 'yellow' },
+    { id: 'lc-2', name: '일상 회고', color: 'purple' },
+    { id: 'lc-3', name: '아이디어·스크랩', color: 'green' },
+    { id: 'lc-4', name: '주간 결산', color: 'blue' },
+  ];
+}
+
+function getDefaultLessonLinks() {
+  return [
+    { id: 'lnk-1', name: '나이스(NEIS)', url: 'https://www.neis.go.kr' },
+    { id: 'lnk-2', name: '구글 드라이브', url: 'https://drive.google.com' },
+    { id: 'lnk-3', name: '노션 허브', url: 'https://www.notion.so' },
+    { id: 'lnk-4', name: '수업 자료실', url: 'https://classroom.google.com' },
+  ];
+}
+
+function getDefaultWorkLinks() {
+  return [
+    { id: 'wlnk-1', name: '업무 드라이브', url: 'https://drive.google.com' },
+    { id: 'wlnk-2', name: '기안서 양식', url: 'https://docs.google.com' },
+    { id: 'wlnk-3', name: '부서 매뉴얼', url: 'https://www.notion.so' },
+    { id: 'wlnk-4', name: '회의록 DB', url: 'https://www.notion.so' },
+  ];
+}
+
+function getDefaultPeriodSlots() {
+  return DEFAULT_PERIOD_SLOTS.map(s => ({ ...s }));
+}
+
+function getDefaultWorkProjects() {
+  return getDefaultWorkCategories().map(c => ({
+    id: 'wp-' + c.id,
+    notionPageId: '',
+    name: c.name,
+    color: c.color || 'default',
+    targetDate: '',
+    memo: '',
+    gcalEventId: '',
+  }));
+}
+
+function mergeUnifiedWorkProjects(serverProjects, auxProjects, notionCats) {
+  const byName = new Map();
+  const upsert = (item, priority = 0) => {
+    const name = String(item?.name || '').trim();
+    if (!name) return;
+    const prev = byName.get(name);
+    if (!prev) {
+      byName.set(name, {
+        id: item.id || ('wp-' + Date.now() + '-' + Math.floor(Math.random() * 1000)),
+        notionPageId: item.notionPageId || '',
+        name,
+        color: item.color || 'default',
+        targetDate: item.targetDate || '',
+        memo: item.memo || item.retrospective || '',
+        gcalEventId: item.gcalEventId || '',
+      });
+    } else if (priority >= 1) {
+      if (item.notionPageId) {
+        prev.notionPageId = item.notionPageId;
+        prev.id = item.notionPageId;
+      }
+      if (item.color && item.color !== 'default') prev.color = item.color;
+      if (item.targetDate) prev.targetDate = item.targetDate;
+      if (item.memo || item.retrospective) prev.memo = item.memo || item.retrospective;
+      if (item.gcalEventId) prev.gcalEventId = item.gcalEventId;
+    }
+  };
+
+  (notionCats || []).forEach(c => upsert({ id: 'wp-' + (c.id || c.name), name: c.name, color: c.color }, 0));
+  (auxProjects || []).forEach(p => upsert(p, 1));
+  (serverProjects || []).forEach(p => upsert(p, 2));
+
+  // 노션 '분류' 색상이 변경된 경우 최신 색상 반영
+  (notionCats || []).forEach(c => {
+    const found = byName.get(String(c.name || '').trim());
+    if (found && c.color) found.color = c.color;
+  });
+
+  // 사용자가 드래그로 지정한 auxProjects 순서를 최우선으로 복원하고, 신규 프로젝트는 뒤에 배치
+  const ordered = [];
+  const usedNames = new Set();
+  (auxProjects || []).forEach(p => {
+    const name = String(p?.name || '').trim();
+    if (name && byName.has(name) && !usedNames.has(name)) {
+      ordered.push(byName.get(name));
+      usedNames.add(name);
+    }
+  });
+  byName.forEach((proj, name) => {
+    if (!usedNames.has(name)) {
+      ordered.push(proj);
+      usedNames.add(name);
+    }
+  });
+
+  return ordered.length > 0 ? ordered : getDefaultWorkProjects();
+}
+
+function getDefaultSubjectColors() {
+  return {
+    '세계사': 'green',
+    '통합사회': 'blue',
+    '논술': 'purple',
+  };
+}
+
+function getEmptyLiveState() {
+  return {
+    activeTab: 'monthly',
+    calendarYear: TODAY_YEAR,
+    calendarMonth: TODAY_MONTH,
+    selectedCalendarDate: TODAY_STR,
+    editingCalendarEventId: null,
+    hiddenCalendarCategories: [],
+
+    lessonWeekStart: CURRENT_WEEK_SUNDAY,
+    selectedCurriculumSubject: '논술',
+    selectedSessionNum: 1,
+    selectedLessonEventId: null,
+    lessonRightMode: 'curriculum',
+    freePeriodMemo: '',
+    lessonScratchpad: '',
+    lessonLinks: getDefaultLessonLinks(),
+    subjectColors: getDefaultSubjectColors(),
+    periodSlots: getDefaultPeriodSlots(),
+    lessonSlotAddTarget: null,
+
+    workStatusFilter: '1개월 이내',
+    selectedWorkTaskId: null,
+    selectedWorkProjectId: '', // '' = 전체 업무, '__UNASSIGNED__' = 미배정 업무, else project.id
+    workProjects: getDefaultWorkProjects(),
+    workLinks: getDefaultWorkLinks(),
+    workMiniCalYear: TODAY_YEAR,
+    workMiniCalMonth: TODAY_MONTH,
+
+    lifeNoteFilter: '전체',
+    lifeMonthFilter: '전체',
+    selectedLifeNoteId: null,
+    lifeScratchpad: '',
+
+    events: [],
+    curriculumTopics: {},
+    sessionReflections: {},
+    lessonPageMap: {},
+    workCategories: getDefaultWorkCategories(),
+    workTasks: [],
+    weeklyGoalTags: [],
+    lifeTrackers: [
+      { name: '루틴 1', days: [false, false, false, false, false, false, false] },
+      { name: '루틴 2', days: [false, false, false, false, false, false, false] },
+      { name: '루틴 3', days: [false, false, false, false, false, false, false] },
+    ],
+    lifeCategories: getDefaultLifeCategories(),
+    lifeNotes: [],
+  };
+}
+
+function getDemoState() {
+  const base = getEmptyLiveState();
+  const week = getWeekDatesFromSunday(CURRENT_WEEK_SUNDAY);
+  const monDate = week[1].date;
+  const tueDate = week[2].date;
+  const wedDate = week[3].date;
+  const thuDate = week[4].date;
+  const friDate = week[5].date;
+
+  base.events = [
+    { id: 'demo-1', date: monDate, startTime: '08:40', endTime: '09:30', title: '세계사 (3-1)', description: '교과서 p.142 사료 학습지 배부', category: '수업·면학', gcal: '수업·면학', subject: '세계사', className: '3-1', isStudyHall: false, isExam: false, done: false },
+    { id: 'demo-1b', date: monDate, startTime: '10:40', endTime: '11:30', title: '세계사 (3-2)', description: '', category: '수업·면학', gcal: '수업·면학', subject: '세계사', className: '3-2', isStudyHall: false, isExam: false, done: false },
+    { id: 'demo-2', date: tueDate, startTime: '09:40', endTime: '10:30', title: '통합사회 (1-3)', description: '모둠 토의 활동지 지참', category: '수업·면학', gcal: '수업·면학', subject: '통합사회', className: '1-3', isStudyHall: false, isExam: false, done: false },
+    { id: 'demo-3', date: wedDate, startTime: '10:40', endTime: '11:30', title: '공강', description: '', category: '수업·면학', gcal: '수업·면학', subject: '공강', className: '', isStudyHall: false, isExam: false, done: false },
+    { id: 'demo-4', date: thuDate, startTime: '14:30', endTime: '15:20', title: '논술 (2-선)', description: '개별 첨삭 피드백 진행', category: '수업·면학', gcal: '수업·면학', subject: '논술', className: '2-선', isStudyHall: false, isExam: false, done: false },
+    { id: 'demo-5', date: thuDate, startTime: '18:30', endTime: '21:50', title: '야간 면학 감독', description: '야간 1~3교시 연강 면학 감독 (시수 제외)', category: '수업·면학', gcal: '수업·면학', subject: '야간 면학 감독', className: '', isStudyHall: true, isExam: false, done: false },
+    { id: 'demo-5b', date: friDate, startTime: '08:40', endTime: '09:30', title: '세계사 시험 감독', description: '기말고사 시험 감독 (시수 제외)', category: '수업·면학', gcal: '수업·면학', subject: '세계사 시험 감독', className: '', isStudyHall: false, isExam: true, done: false },
+    { id: 'demo-6', date: TODAY_STR, startTime: '15:30', endTime: '16:30', title: '교직원 협의회', description: '본관 2층 대회의실 · 기말고사 일정 안내', category: '학사일정', gcal: '학사일정', done: false },
+    { id: 'demo-7', date: thuDate, startTime: '', endTime: '', title: '수업 공개의 날 (단축수업)', description: '1~4교시 40분 단축 운영', category: '학사일정', gcal: '학사일정', done: false },
+    { id: 'demo-8', date: friDate, startTime: '', endTime: '', title: '방과후학교 수요조사 마감', description: '', category: '학사일정', gcal: '학사일정', done: false },
+    { id: 'demo-p-ev-1', date: friDate, startTime: '', endTime: '', title: '2026 교내 학술제 운영', description: '발표장 음향 점검 및 진행 총괄', category: '업무', gcal: '업무', workProjectId: 'demo-wp-1', done: false },
+  ];
+  base.curriculumTopics = {
+    '세계사': { 1: '냉전의 완화와 탈냉전 국제 질서' },
+    '통합사회': { 1: '지속가능한 발전과 생태 전환' },
+    '논술': { 1: '제시문 비교 분석 및 반론 구성' },
+  };
+  base.workProjects = [
+    {
+      id: 'demo-wp-1',
+      notionPageId: '',
+      name: '2026 교내 학술제 운영',
+      color: 'blue',
+      targetDate: friDate,
+      memo: '• 시행착오: 계획서 제출 안내를 최소 1주일 전 공지\n• 협조 부서: 교육과정부, 방송부\n• 내년 참고: 발표장 음향 점검은 전날 방과후 완료',
+      gcalEventId: ''
+    },
+    ...getDefaultWorkProjects()
+  ];
+  base.workTasks = [
+    {
+      id: 'demo-wt-1',
+      category: '2026 교내 학술제 운영',
+      title: '구글 캘린더 · 노션 실제 연동 시작하기',
+      dueDate: TODAY_STR,
+      status: '진행 중',
+      syncCalendar: false,
+      memo: '우측 하단 설정(⚙) 버튼에서 웹 앱 URL과 PIN을 입력하세요.',
+      specialNote: '연결 즉시 내 구글 캘린더 6종과 노션 DB 데이터가 자동으로 채워집니다.',
+      nextYearNote: '크롬·엣지 주소창의 앱 설치 아이콘을 누르면 작업표시줄에 독립 프로그램처럼 고정됩니다.'
+    },
+    {
+      id: 'demo-wt-2',
+      category: '2026 교내 학술제 운영',
+      title: '학술제 탐구계획서 양식 공지 완료',
+      dueDate: monDate,
+      status: '완료',
+      syncCalendar: false,
+      memo: '학생용 안내문 배포 끝',
+      specialNote: '',
+      nextYearNote: ''
+    },
+    {
+      id: 'demo-wt-3',
+      category: '',
+      title: '미배정 단순 행정 확인 건',
+      dueDate: thuDate,
+      status: '시작 전',
+      syncCalendar: false,
+      memo: '프로젝트에 아직 배정하지 않은 일반 업무 예시',
+      specialNote: '',
+      nextYearNote: ''
+    }
+  ];
+  base.selectedWorkTaskId = 'demo-wt-1';
+  base.weeklyGoalTags = [{ id: 'dwg1', text: '다이어리 실제 연동 완료하기' }];
+  return base;
+}
+
+function normalizeTrackerDays(days) {
+  return Array.from({ length: 7 }, (_, i) => Boolean(days && days[i]));
+}
+
+function loadState() {
+  const storageKey = isLiveMode() ? LIVE_CACHE_KEY : DEMO_STORAGE_KEY;
+  const defaults = isLiveMode() ? getEmptyLiveState() : getDemoState();
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return defaults;
+
+    const merged = { ...defaults, ...parsed };
+    if (!TABS.some(t => t.id === merged.activeTab)) merged.activeTab = 'monthly';
+    if (!Array.isArray(merged.events)) merged.events = defaults.events;
+    if (!Array.isArray(merged.hiddenCalendarCategories)) merged.hiddenCalendarCategories = [];
+    if (!Array.isArray(merged.workCategories) || merged.workCategories.length === 0) merged.workCategories = defaults.workCategories;
+    if (!Array.isArray(merged.workTasks)) merged.workTasks = defaults.workTasks;
+    if (!Array.isArray(merged.workProjects) || merged.workProjects.length === 0) {
+      merged.workProjects = mergeUnifiedWorkProjects([], [], merged.workCategories);
+    } else {
+      merged.workProjects = mergeUnifiedWorkProjects([], merged.workProjects, merged.workCategories);
+    }
+    if (!Array.isArray(merged.workLinks)) merged.workLinks = defaults.workLinks;
+    if (!Array.isArray(merged.lifeCategories) || merged.lifeCategories.length === 0) merged.lifeCategories = defaults.lifeCategories;
+    if (!Array.isArray(merged.lifeNotes)) merged.lifeNotes = defaults.lifeNotes;
+    if (!Array.isArray(merged.weeklyGoalTags)) merged.weeklyGoalTags = defaults.weeklyGoalTags;
+    if (!Array.isArray(merged.lifeTrackers)) merged.lifeTrackers = defaults.lifeTrackers;
+    if (!Array.isArray(merged.lessonLinks)) merged.lessonLinks = defaults.lessonLinks;
+    if (!merged.subjectColors || typeof merged.subjectColors !== 'object') merged.subjectColors = defaults.subjectColors;
+    if (!Array.isArray(merged.periodSlots) || merged.periodSlots.length !== DEFAULT_PERIOD_SLOTS.length) {
+      merged.periodSlots = getDefaultPeriodSlots();
+    }
+    if (!merged.curriculumTopics || typeof merged.curriculumTopics !== 'object') merged.curriculumTopics = defaults.curriculumTopics;
+    if (!merged.sessionReflections || typeof merged.sessionReflections !== 'object') merged.sessionReflections = defaults.sessionReflections;
+    if (!merged.lessonPageMap || typeof merged.lessonPageMap !== 'object') merged.lessonPageMap = {};
+    if (!merged.lifeMonthFilter) merged.lifeMonthFilter = '전체';
+
+    merged.calendarYear = TODAY_YEAR;
+    merged.calendarMonth = TODAY_MONTH;
+    merged.selectedCalendarDate = TODAY_STR;
+    merged.lessonWeekStart = CURRENT_WEEK_SUNDAY;
+    merged.workMiniCalYear = TODAY_YEAR;
+    merged.workMiniCalMonth = TODAY_MONTH;
+    merged.editingCalendarEventId = null;
+    merged.lessonSlotAddTarget = null;
+
+    merged.lifeTrackers = merged.lifeTrackers.map(tr => ({
+      name: String(tr?.name || '새 루틴'),
+      days: normalizeTrackerDays(tr?.days)
+    }));
+    return merged;
+  } catch (e) {
+    return defaults;
+  }
+}
+
+let state = loadState();
+
+function saveState(toastMsg = null) {
+  try {
+    const storageKey = isLiveMode() ? LIVE_CACHE_KEY : DEMO_STORAGE_KEY;
+    localStorage.setItem(storageKey, JSON.stringify(state));
+  } catch (e) {
+    console.warn('로컬 캐시 저장 실패:', e);
+  }
+  if (toastMsg) showToast(toastMsg);
+}
+
+// =========================================================================
+// 4. SHARED UTILITIES & ACADEMIC-YEAR LESSON SESSION CALCULATOR
+// =========================================================================
+function showToast(msg, isError = false) {
+  const box = document.getElementById('toast-container');
+  if (!box) return;
+  const el = document.createElement('div');
+  el.className = `pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-lg ${isError ? 'bg-[#9E2E27]' : 'bg-[#1E2D5A]'} text-[#FCFBF8] text-xs font-medium shadow-lg fade-quick`;
+  el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${isError ? 'bg-rose-300' : 'bg-emerald-400'}"></span><span>${esc(msg)}</span>`;
+  box.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity 0.2s';
+    setTimeout(() => el.remove(), 220);
+  }, isError ? 3200 : 1800);
+}
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escJs(str) {
+  return String(str ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r?\n/g, ' ')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function updateStateText(key, val) {
+  state[key] = val;
+  saveState();
+  syncAuxStateDebounced();
+}
+
+// 통합 수업 제목 파서: '과목명 (교실명)' 형식일 때만 괄호 안을 교실로 분리, 나머지는 제목 원문 그대로 유지
+function parseLessonTitle(rawTitle) {
+  const title = String(rawTitle || '').trim();
+  const isStudyHall = title.includes('면학') || title.includes('자습');
+  const isExam = title.includes('시험');
+  const isFreePeriod = title.includes('공강');
+  const isDuty = title.includes('근무');
+  const isExcluded = isStudyHall || isExam || isFreePeriod || isDuty;
+
+  let subject = title;
+  let className = '';
+
+  const parenMatch = title.match(/^(.+?)\s*\(([^()]+)\)\s*$/);
+  if (parenMatch) {
+    const inside = parenMatch[2].trim();
+    if (!isExcluded && inside !== '면학' && inside !== '자습' && inside !== '시험' && inside !== '근무') {
+      subject = parenMatch[1].trim();
+      className = inside;
+    }
+  }
+
+  return { subject, className, isStudyHall, isExam, isFreePeriod, isDuty, isExcluded };
+}
+
+function subjectClass(cell, exactSubject = '') {
+  const parsed = parseLessonTitle(cell);
+  const subjKey = (exactSubject || parsed.subject || '').trim();
+  const customColor = subjKey && state.subjectColors ? state.subjectColors[subjKey] : '';
+  if (customColor) return `wcat-${customColor}`;
+  if (!cell) return 'subj-기타';
+  if (parsed.isFreePeriod) return 'subj-공강';
+  if (subjKey === '세계사') return 'subj-세계사';
+  if (subjKey === '통합사회') return 'subj-통합사회';
+  if (subjKey === '논술') return 'subj-논술';
+  return 'subj-기타';
+}
+
+function getCategoryBadgeClass(catList, catName) {
+  const found = (catList || []).find(c => c.name === catName);
+  return `wcat-${found ? found.color : 'default'}`;
+}
+
+function getWorkStatusBadgeClass(status) {
+  const compact = String(status || '').replace(/\s+/g, '');
+  if (compact === '완료') return 'st-완료';
+  if (compact === '진행중') return 'st-진행중';
+  return 'st-시작전';
+}
+
+function formatDdayLabel(dueDateStr) {
+  if (!dueDateStr) return '';
+  const [dy, dm, dd] = dueDateStr.split('-').map(Number);
+  const todayUtc = Date.UTC(TODAY_YEAR, TODAY_MONTH, TODAY_DAY);
+  const dueUtc = Date.UTC(dy, dm - 1, dd);
+  const diffDays = Math.round((dueUtc - todayUtc) / 86400000);
+  if (diffDays === 0) return 'D-Day';
+  if (diffDays > 0) return `D-${diffDays}`;
+  return `D+${Math.abs(diffDays)}`;
+}
+
+// 24-hour HH:MM direct numeric parser (e.g. '930' -> '09:30', '1430' -> '14:30', '8:5' -> '08:05')
+function normalizeTimeInput(raw, fallback = '') {
+  const s = String(raw ?? '').trim();
+  if (!s) return fallback;
+  let hh = NaN, mm = NaN;
+  if (s.includes(':')) {
+    const parts = s.split(':');
+    hh = parseInt(parts[0], 10);
+    mm = parts[1] === '' ? 0 : parseInt(parts[1], 10);
+  } else {
+    const digits = s.replace(/\D/g, '');
+    if (digits.length === 1 || digits.length === 2) {
+      hh = parseInt(digits, 10);
+      mm = 0;
+    } else if (digits.length === 3) {
+      hh = parseInt(digits.slice(0, 1), 10);
+      mm = parseInt(digits.slice(1, 3), 10);
+    } else if (digits.length >= 4) {
+      hh = parseInt(digits.slice(0, 2), 10);
+      mm = parseInt(digits.slice(2, 4), 10);
+    }
+  }
+  if (isNaN(hh) || isNaN(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+    return fallback;
+  }
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+function timeToMinutes(tStr) {
+  const norm = normalizeTimeInput(tStr, '');
+  if (!norm) return null;
+  const [h, m] = norm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+function getPeriodSlots() {
+  if (Array.isArray(state.periodSlots) && state.periodSlots.length === DEFAULT_PERIOD_SLOTS.length) {
+    return state.periodSlots;
+  }
+  return DEFAULT_PERIOD_SLOTS;
+}
+
+// Find overlapping period slot range (for 연강 / consecutive period merging)
+function getEventPeriodRange(ev, slots = null) {
+  const list = slots || getPeriodSlots();
+  const evStart = timeToMinutes(ev.startTime || '');
+  if (evStart === null) return null;
+  let evEnd = timeToMinutes(ev.endTime || '');
+  if (evEnd === null || evEnd <= evStart) evEnd = evStart + 50;
+
+  const matched = [];
+  list.forEach((slot, idx) => {
+    const sStart = timeToMinutes(slot.start);
+    const sEnd = timeToMinutes(slot.end);
+    if (sStart !== null && sEnd !== null && evStart < sEnd && evEnd > sStart) {
+      matched.push(idx);
+    }
+  });
+
+  if (matched.length > 0) {
+    return { startIdx: matched[0], endIdx: matched[matched.length - 1], span: matched[matched.length - 1] - matched[0] + 1 };
+  }
+
+  // Fallback: closest period start within 60 minutes
+  let bestIdx = -1;
+  let bestDiff = 61;
+  list.forEach((slot, idx) => {
+    const sStart = timeToMinutes(slot.start);
+    if (sStart !== null) {
+      const diff = Math.abs(evStart - sStart);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = idx;
+      }
+    }
+  });
+  if (bestIdx !== -1) return { startIdx: bestIdx, endIdx: bestIdx, span: 1 };
+  return null;
+}
+
+function getPeriodFromTime(timeStr) {
+  const range = getEventPeriodRange({ startTime: timeStr });
+  if (!range) return null;
+  const slots = getPeriodSlots();
+  return slots[range.startIdx]?.period || null;
+}
+
+function normalizeLessonMeta(ev) {
+  const parsed = parseLessonTitle(ev.title || '');
+  const isStudyHall = Boolean(ev.isStudyHall) || parsed.isStudyHall;
+  const isExam = Boolean(ev.isExam) || parsed.isExam;
+  const isFreePeriod = parsed.isFreePeriod;
+  const isDuty = parsed.isDuty;
+  const isExcluded = isFreePeriod || isStudyHall || isExam || isDuty;
+  return {
+    subject: parsed.subject,
+    className: isExcluded ? '' : parsed.className,
+    isStudyHall,
+    isExam,
+    isFreePeriod,
+    isDuty,
+    isExcluded,
+  };
+}
+
+function computeLessonSessions() {
+  const lessonEvents = (state.events || [])
+    .filter(e => e.category === '수업·면학' && e.date)
+    .slice()
+    .sort((a, b) => {
+      if (a.date !== b.date) return a.date.localeCompare(b.date);
+      return (a.startTime || '08:40').localeCompare(b.startTime || '08:40');
+    });
+
+  const counters = {};
+  const sessionMap = {};
+
+  lessonEvents.forEach(ev => {
+    const acYear = getAcademicYearFromYmd(ev.date);
+    const meta = normalizeLessonMeta(ev);
+    const period = getPeriodFromTime(ev.startTime || '08:40');
+
+    let session = null;
+    if (!meta.isExcluded && meta.subject && meta.className) {
+      const key = `${acYear}::${meta.subject}::${meta.className}`;
+      counters[key] = (counters[key] || 0) + 1;
+      session = counters[key];
+    }
+
+    sessionMap[ev.id] = { ...meta, session, period };
+  });
+
+  return sessionMap;
+}
+
+function getAllAvailableSubjects(sessionMap = null) {
+  const sMap = sessionMap || computeLessonSessions();
+  const subjectSet = new Set(Object.keys(state.curriculumTopics || {}));
+  Object.values(sMap).forEach(m => {
+    if (m.subject && !m.isExcluded) subjectSet.add(m.subject);
+  });
+  if (subjectSet.size === 0) {
+    ['논술', '세계사', '통합사회'].forEach(s => subjectSet.add(s));
+  }
+  return Array.from(subjectSet).sort((a, b) => a.localeCompare(b, 'ko'));
+}
+
+function getWeekDatesFromSunday(sundayStr) {
+  const [y, m, d] = sundayStr.split('-').map(Number);
+  const base = new Date(y, m - 1, d);
+  const dows = ['일', '월', '화', '수', '목', '금', '토'];
+  const list = [];
+  for (let i = 0; i < 7; i++) {
+    const cur = new Date(base);
+    cur.setDate(base.getDate() + i);
+    const dateStr = formatLocalYmd(cur);
+    list.push({
+      date: dateStr,
+      label: `${cur.getMonth() + 1}/${cur.getDate()}`,
+      dow: dows[i],
+      isSun: i === 0,
+      isSat: i === 6,
+      isToday: dateStr === TODAY_STR
+    });
+  }
+  return list;
+}
+
+// Client-side recurrence date generator (matches Code.gs)
+function generateRecurrenceDatesLocal(startDateStr, recurrence) {
+  if (!recurrence || !recurrence.freq || recurrence.freq === 'none' || !recurrence.until) {
+    return [startDateStr];
+  }
+  const untilStr = String(recurrence.until).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(untilStr) || untilStr < startDateStr) {
+    return [startDateStr];
+  }
+  const [sy, sm, sd] = startDateStr.split('-').map(Number);
+  const [uy, um, ud] = untilStr.split('-').map(Number);
+  const startDt = new Date(sy, sm - 1, sd);
+  const untilDt = new Date(uy, um - 1, ud, 23, 59, 59);
+  const dates = [];
+  const MAX = 100;
+
+  if (recurrence.freq === 'daily') {
+    const cur = new Date(startDt);
+    while (cur <= untilDt && dates.length < MAX) {
+      dates.push(formatLocalYmd(cur));
+      cur.setDate(cur.getDate() + 1);
+    }
+  } else if (recurrence.freq === 'weekly') {
+    const wds = (Array.isArray(recurrence.weekdays) && recurrence.weekdays.length > 0)
+      ? recurrence.weekdays
+      : [startDt.getDay()];
+    const cur = new Date(startDt);
+    while (cur <= untilDt && dates.length < MAX) {
+      if (wds.includes(cur.getDay())) dates.push(formatLocalYmd(cur));
+      cur.setDate(cur.getDate() + 1);
+    }
+  } else if (recurrence.freq === 'monthly') {
+    for (let offset = 0; offset < MAX; offset++) {
+      const lastDay = new Date(sy, sm - 1 + offset + 1, 0).getDate();
+      const cur = new Date(sy, sm - 1 + offset, Math.min(sd, lastDay));
+      if (cur > untilDt) break;
+      dates.push(formatLocalYmd(cur));
+    }
+  }
+  return dates.length > 0 ? dates : [startDateStr];
+}
+
+function syncWorkProjectCalendarEventLocal(project, serverCalEv = null) {
+  if (!project) return;
+  const existing = state.events.find(e => e.workProjectId === project.id || (project.gcalEventId && e.gcalEventId === project.gcalEventId));
+  if (project.targetDate) {
+    if (serverCalEv) {
+      state.events = state.events.filter(e => e.workProjectId !== project.id && e.gcalEventId !== serverCalEv.gcalEventId);
+      state.events.push({ ...serverCalEv, workProjectId: project.id });
+    } else if (existing) {
+      existing.title = project.name;
+      existing.date = project.targetDate;
+      existing.description = project.memo || '';
+      existing.workProjectId = project.id;
+    } else {
+      state.events.push({
+        id: 'ev-wp-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+        date: project.targetDate,
+        startTime: '',
+        endTime: '',
+        title: project.name,
+        description: project.memo || '',
+        category: '업무',
+        gcal: CATEGORY_TO_GCAL['업무'],
+        workProjectId: project.id,
+        gcalEventId: project.gcalEventId || '',
+        done: false
+      });
+    }
+  } else if (existing) {
+    state.events = state.events.filter(e => e.id !== existing.id);
+  }
+}
+
+function syncWorkTaskCalendarEventLocal(task, serverCalEv = null) {
+  if (!task) return;
+  const existing = state.events.find(e => e.workTaskId === task.id || (task.gcalEventId && e.gcalEventId === task.gcalEventId));
+  if (task.syncCalendar && task.dueDate) {
+    if (serverCalEv) {
+      state.events = state.events.filter(e => e.workTaskId !== task.id && (!serverCalEv.gcalEventId || e.gcalEventId !== serverCalEv.gcalEventId));
+      state.events.push({ ...serverCalEv, workTaskId: task.id, done: task.status === '완료' });
+      if (serverCalEv.gcalEventId) task.gcalEventId = serverCalEv.gcalEventId;
+    } else if (existing) {
+      existing.title = task.title;
+      existing.date = task.dueDate;
+      existing.description = task.memo || '';
+      existing.done = task.status === '완료';
+      existing.workTaskId = task.id;
+    } else {
+      state.events.push({
+        id: 'ev-wt-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+        date: task.dueDate,
+        startTime: '',
+        endTime: '',
+        title: task.title,
+        description: task.memo || '',
+        category: '업무',
+        gcal: CATEGORY_TO_GCAL['업무'],
+        workTaskId: task.id,
+        gcalEventId: task.gcalEventId || '',
+        done: task.status === '완료',
+      });
+    }
+  } else {
+    state.events = state.events.filter(e => e.workTaskId !== task.id && (!task.gcalEventId || e.gcalEventId !== task.gcalEventId));
+  }
+}
+
+// =========================================================================
+// 5. CORE SHELL & 4-TAB INDEX RENDERING (SCROLL & CURSOR PRESERVED)
+// =========================================================================
+function renderIndexTabs() {
+  const nav = document.getElementById('index-tabs');
+  if (!nav) return;
+  nav.innerHTML = TABS.map(t => {
+    const isActive = state.activeTab === t.id;
+    return `
+      <button type="button" onclick="switchTab('${t.id}')"
+        style="${isActive ? `--flag-accent:${t.accent};` : `background-color:${t.bg}; color:${t.text};`}"
+        class="${isActive ? 'index-flag-active text-[#1E2D5A] font-extrabold' : 'index-flag-inactive font-semibold opacity-90 hover:opacity-100'} py-3 rounded-r-lg border border-l-0 border-[#D8D3C8] flex items-center justify-center cursor-pointer select-none">
+        <span style="writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 0.14em;">${t.label}</span>
+      </button>
+    `;
+  }).join('');
+}
+
+function switchTab(tabId) {
+  state.activeTab = tabId;
+  if (tabId === 'lesson') shouldAutoScrollCurriculum = true;
+  saveState();
+  renderAll();
+}
+
+function renderAll(options = {}) {
+  const root = document.getElementById('pages-root');
+  if (!root) return;
+
+  const isSameTab = lastRenderedTab === state.activeTab && !options.resetScroll;
+  const savedScrolls = new Map();
+  let savedFocus = null;
+
+  if (isSameTab) {
+    const scrollEls = root.querySelectorAll('.paper-scroll, textarea');
+    scrollEls.forEach((el, idx) => {
+      const key = el.dataset.scrollKey || el.id || `auto-scroll-${idx}`;
+      if (!scrollResetKeys.has(key)) {
+        savedScrolls.set(key, { top: el.scrollTop, left: el.scrollLeft });
+      }
+    });
+
+    const active = document.activeElement;
+    if (active && root.contains(active) && active.id && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+      savedFocus = {
+        id: active.id,
+        start: typeof active.selectionStart === 'number' ? active.selectionStart : null,
+        end: typeof active.selectionEnd === 'number' ? active.selectionEnd : null,
+        scrollTop: active.scrollTop,
+      };
+    }
+  }
+  scrollResetKeys.clear();
+
+  try {
+    renderIndexTabs();
+    updateSyncIndicator();
+
+    const animCls = isSameTab ? '' : 'fade-quick';
+
+    if (state.activeTab === 'monthly') {
+      root.innerHTML = `
+        <div class="flex-1 flex flex-col min-w-0 h-full p-2.5 sm:p-3.5 lg:p-4 overflow-hidden ${animCls} relative">
+          ${renderMonthlySeamless()}
+        </div>
+      `;
+    } else {
+      let contentHtml = '';
+      if (state.activeTab === 'lesson') contentHtml = renderLesson();
+      else if (state.activeTab === 'work') contentHtml = renderWork();
+      else if (state.activeTab === 'lifestyle') contentHtml = renderLifestyle();
+
+      root.innerHTML = `
+        <div class="flex-1 flex min-w-0 h-full overflow-hidden ${animCls}">
+          ${contentHtml}
+        </div>
+      `;
+    }
+
+    lastRenderedTab = state.activeTab;
+
+    if (isSameTab && savedScrolls.size > 0) {
+      const nextScrollEls = root.querySelectorAll('.paper-scroll, textarea');
+      nextScrollEls.forEach((el, idx) => {
+        const key = el.dataset.scrollKey || el.id || `auto-scroll-${idx}`;
+        const pos = savedScrolls.get(key);
+        if (pos) {
+          el.scrollTop = pos.top;
+          el.scrollLeft = pos.left;
+        }
+      });
+    }
+
+    if (savedFocus) {
+      const targetEl = document.getElementById(savedFocus.id);
+      if (targetEl) {
+        targetEl.focus({ preventScroll: true });
+        if (savedFocus.start !== null && typeof targetEl.setSelectionRange === 'function') {
+          try {
+            targetEl.setSelectionRange(savedFocus.start, savedFocus.end ?? savedFocus.start);
+          } catch (e) {}
+        }
+        targetEl.scrollTop = savedFocus.scrollTop;
+      }
+    }
+
+    if (state.activeTab === 'lesson' && state.lessonRightMode !== 'freePeriod' && shouldAutoScrollCurriculum) {
+      shouldAutoScrollCurriculum = false;
+      requestAnimationFrame(() => scrollCurriculumToCurrentWeek());
+    } else {
+      shouldAutoScrollCurriculum = false;
+    }
+  } catch (err) {
+    console.error('화면 렌더링 오류:', err);
+    root.innerHTML = `
+      <div class="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
+        <div class="text-sm font-bold text-[#C85A53]">화면을 표시하는 중 오류가 발생했습니다.</div>
+        <button type="button" onclick="openConnectionModal()" class="px-4 py-2 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">연결 설정 열기</button>
+      </div>
+    `;
+  }
+}
+
+// =========================================================================
+// 6. SHARED MODALS — UNIFIED LINK BOXES (수업 & 업무 공용)
+// =========================================================================
+function getLinkListKey(scope) {
+  return scope === 'work' ? 'workLinks' : 'lessonLinks';
+}
+
+function handleLinkPointerDown(e, scope, linkId) {
+  if (e.button === 2) return;
+  linkLongPressTriggered = false;
+  if (linkPressTimer) clearTimeout(linkPressTimer);
+  linkPressTimer = setTimeout(() => {
+    linkLongPressTriggered = true;
+    openLinkModal(scope, linkId);
+  }, 480);
+}
+
+function handleLinkPointerEnd() {
+  if (linkPressTimer) {
+    clearTimeout(linkPressTimer);
+    linkPressTimer = null;
+  }
+}
+
+function handleLinkClick(e, scope, linkId) {
+  if (linkLongPressTriggered) {
+    linkLongPressTriggered = false;
+    e.preventDefault();
+    return;
+  }
+  const listKey = getLinkListKey(scope);
+  const lnk = (state[listKey] || []).find(x => x.id === linkId);
+  if (!lnk) return;
+  if (!lnk.url || !lnk.url.trim()) {
+    openLinkModal(scope, linkId);
+    return;
+  }
+  let targetUrl = lnk.url.trim();
+  if (!/^https?:\/\//i.test(targetUrl)) targetUrl = 'https://' + targetUrl;
+  window.open(targetUrl, '_blank', 'noopener,noreferrer');
+}
+
+function openLinkModal(scope, linkId) {
+  const listKey = getLinkListKey(scope);
+  const existing = linkId ? (state[listKey] || []).find(x => x.id === linkId) : null;
+  const scopeLabel = scope === 'work' ? '행정 링크' : '관련 링크';
+  document.getElementById('modal-subtitle').textContent = '짧게 클릭: 바로 이동 · 꾹 누르기/우클릭: 편집';
+  document.getElementById('modal-title').textContent = existing ? `${scopeLabel} 수정` : `새 ${scopeLabel} 추가`;
+
+  document.getElementById('modal-body').innerHTML = `
+    <form id="shared-link-form" onsubmit="saveLinkModal(event, '${scope}', '${existing ? escJs(existing.id) : ''}')" class="space-y-3">
+      <div>
+        <label class="block text-[11px] font-bold text-[#6B6760] mb-1">링크 이름</label>
+        <input id="lnk-modal-name" type="text" required value="${esc(existing?.name || '')}"
+          placeholder="${scope === 'work' ? '예: 업무 드라이브, 기안서 양식, 부서 매뉴얼' : '예: 나이스(NEIS), 구글 드라이브, 수업 자료실'}"
+          class="w-full text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#1E2D5A]" />
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-[#6B6760] mb-1">이동할 URL</label>
+        <input id="lnk-modal-url" type="text" required value="${esc(existing?.url || '')}"
+          placeholder="https://..."
+          class="w-full text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#1E2D5A]" />
+      </div>
+    </form>
+  `;
+
+  document.getElementById('modal-footer').innerHTML = `
+    <div>
+      ${existing ? `<button type="button" onclick="deleteLinkModal('${scope}', '${escJs(existing.id)}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#C85A53] hover:bg-[#FCEAE8] cursor-pointer">삭제</button>` : ''}
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button type="button" onclick="closeModal()" class="px-3 py-1.5 rounded-lg text-xs text-[#6B6760] hover:bg-[#EAE6DC] cursor-pointer">취소</button>
+      <button type="button" onclick="document.getElementById('shared-link-form')?.requestSubmit()" class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">저장</button>
+    </div>
+  `;
+
+  showModal();
+  setTimeout(() => document.getElementById('lnk-modal-name')?.focus(), 40);
+}
+
+function saveLinkModal(e, scope, linkId) {
+  e.preventDefault();
+  const name = (document.getElementById('lnk-modal-name')?.value || '').trim();
+  const url = (document.getElementById('lnk-modal-url')?.value || '').trim();
+  if (!name || !url) return;
+
+  const listKey = getLinkListKey(scope);
+  if (!Array.isArray(state[listKey])) state[listKey] = [];
+  if (linkId) {
+    const target = state[listKey].find(x => x.id === linkId);
+    if (target) {
+      target.name = name;
+      target.url = url;
+    }
+  } else {
+    state[listKey].push({ id: (scope === 'work' ? 'wlnk-' : 'lnk-') + Date.now(), name, url });
+  }
+  closeModal();
+  saveState('링크가 저장되었습니다');
+  syncAuxStateDebounced();
+  renderAll();
+}
+
+function deleteLinkModal(scope, linkId) {
+  const listKey = getLinkListKey(scope);
+  state[listKey] = (state[listKey] || []).filter(x => x.id !== linkId);
+  closeModal();
+  saveState('링크가 삭제되었습니다');
+  syncAuxStateDebounced();
+  renderAll();
+}
+
+// =========================================================================
+// 7. UNIFIED CATEGORY MANAGER MODAL (Synced with Notion 10 Colors)
+// =========================================================================
+const CATEGORY_CONFIG = {
+  life: {
+    title: '일상 기록 분류 관리',
+    placeholder: '새 분류 이름 (예: 독서, 영화, 여행)...',
+    footerHint: '노션 일상 기록 DB의 선택 속성 색상과 실시간 동기화됩니다.',
+    itemLabel: '기록',
+    listKey: 'lifeCategories',
+    itemsKey: 'lifeNotes',
+    itemField: 'tag',
+    filterKey: 'lifeNoteFilter',
+    idPrefix: 'lc-',
+  }
+};
+
+function syncCategoriesToNotion(type) {
+  if (!isLiveMode()) return;
+  const cfg = CATEGORY_CONFIG[type];
+  if (!cfg) return;
+  scheduleDebouncedSync(`cats::${type}`, async () => {
+    await callGasApi('updateCategoryOptions', {
+      type,
+      categories: state[cfg.listKey].map(c => ({ name: c.name, color: c.color }))
+    });
+  }, 400);
+}
+
+function openManageCategoriesModal(type) {
+  const cfg = CATEGORY_CONFIG[type];
+  if (!cfg) return;
+
+  const renderCatBody = () => {
+    const categories = state[cfg.listKey];
+    document.getElementById('modal-subtitle').textContent = '노션(Notion) 선택 속성 색상과 동일하게 연결됩니다.';
+    document.getElementById('modal-title').textContent = cfg.title;
+    document.getElementById('modal-body').innerHTML = `
+      <form onsubmit="addManagedCategory(event, '${type}')" class="flex gap-1.5 pb-3 border-b border-[#E5E0D5]">
+        <select id="new-cat-color" class="text-xs bg-white border border-[#E5E0D5] rounded-lg px-2 py-1.5">
+          ${NOTION_COLORS.map(c => `<option value="${c.id}">${c.label}</option>`).join('')}
+        </select>
+        <input id="new-cat-name" type="text" placeholder="${cfg.placeholder}" class="flex-1 text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1E2D5A]" />
+        <button type="submit" class="px-3 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">추가</button>
+      </form>
+
+      <div class="space-y-2 max-h-[260px] overflow-y-auto paper-scroll pr-1">
+        ${categories.map(c => `
+          <div class="flex items-center justify-between gap-2 p-2.5 bg-white border border-[#E5E0D5] rounded-lg">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded wcat-${c.color}">${esc(c.name)}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <select onchange="changeManagedCategoryColor('${type}', '${escJs(c.id)}', this.value)" class="text-[11px] bg-[#F6F4EE] border border-[#E5E0D5] rounded px-1.5 py-0.5">
+                ${NOTION_COLORS.map(col => `<option value="${col.id}" ${c.color === col.id ? 'selected' : ''}>${col.label}</option>`).join('')}
+              </select>
+              ${categories.length > 1 ? `
+                <button type="button" onclick="deleteManagedCategory('${type}', '${escJs(c.id)}')" class="text-[11px] text-[#C85A53] hover:bg-[#FCEAE8] px-2 py-0.5 rounded font-semibold cursor-pointer">삭제</button>
+              ` : ''}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+    document.getElementById('modal-footer').innerHTML = `
+      <span class="text-[11px] text-[#8C867C]">${cfg.footerHint}</span>
+      <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">완료</button>
+    `;
+  };
+
+  window._refreshActiveCatModal = renderCatBody;
+  renderCatBody();
+  showModal();
+}
+
+function addManagedCategory(e, type) {
+  e.preventDefault();
+  const cfg = CATEGORY_CONFIG[type];
+  const name = document.getElementById('new-cat-name').value.trim();
+  const color = document.getElementById('new-cat-color').value;
+  if (!name) return;
+  if (state[cfg.listKey].some(c => c.name === name)) {
+    showToast('이미 존재하는 분류 이름입니다');
+    return;
+  }
+  state[cfg.listKey].push({ id: cfg.idPrefix + Date.now(), name, color });
+  saveState(`분류 [${name}]가 추가됨`);
+  syncCategoriesToNotion(type);
+  renderAll();
+  window._refreshActiveCatModal?.();
+}
+
+function changeManagedCategoryColor(type, catId, newColor) {
+  const cfg = CATEGORY_CONFIG[type];
+  const cat = state[cfg.listKey].find(c => c.id === catId);
+  if (!cat) return;
+  cat.color = newColor;
+  saveState();
+  syncCategoriesToNotion(type);
+  renderAll();
+  window._refreshActiveCatModal?.();
+}
+
+function deleteManagedCategory(type, catId) {
+  const cfg = CATEGORY_CONFIG[type];
+  if (state[cfg.listKey].length <= 1) return;
+  const target = state[cfg.listKey].find(c => c.id === catId);
+  if (!target) return;
+
+  state[cfg.listKey] = state[cfg.listKey].filter(c => c.id !== catId);
+  const fallbackName = state[cfg.listKey][0].name;
+  state[cfg.itemsKey].forEach(item => {
+    if (item[cfg.itemField] === target.name) item[cfg.itemField] = fallbackName;
+  });
+  if (state[cfg.filterKey] === target.name) state[cfg.filterKey] = '전체';
+
+  saveState(`분류가 삭제되고 기존 ${cfg.itemLabel}는 [${fallbackName}]로 이동됨`);
+  syncCategoriesToNotion(type);
+  renderAll();
+  window._refreshActiveCatModal?.();
+}
+
+// =========================================================================
+// 8. CONNECTION SETUP & PWA INSTALL MODAL
+// =========================================================================
+function openConnectionModal() {
+  const connected = isLiveMode();
+  document.getElementById('modal-subtitle').textContent = 'Google Apps Script · Notion · Google Calendar';
+  document.getElementById('modal-title').textContent = '다이어리 실시간 연동 & 앱 설치';
+
+  document.getElementById('modal-body').innerHTML = `
+    <form id="conn-setup-form" onsubmit="submitConnectionSetup(event)" class="space-y-3">
+      <div class="p-3 rounded-lg bg-white border border-[#E5E0D5] space-y-2.5">
+        <div>
+          <label class="block text-[11px] font-bold text-[#6B6760] mb-1">Google Apps Script 웹 앱 URL</label>
+          <input id="conn-api-url" type="url" required value="${esc(connConfig.apiUrl)}"
+            placeholder="https://script.google.com/macros/s/.../exec"
+            class="w-full text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 py-2 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-[#6B6760] mb-1">개인 접속 비밀번호 (APP_PIN)</label>
+          <input id="conn-api-pin" type="password" required value="${esc(connConfig.pin)}"
+            placeholder="Code.gs에 설정한 PIN 입력"
+            class="w-full text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 py-2 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]" />
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button type="button" onclick="testConnectionFromModal()"
+            class="px-3 py-1.5 rounded-lg border border-[#E5E0D5] bg-[#F6F4EE] hover:bg-[#EAE6DC] text-xs font-semibold text-[#1E2D5A] cursor-pointer">
+            연결 테스트
+          </button>
+          <button type="submit"
+            class="px-4 py-1.5 rounded-lg bg-[#1E2D5A] hover:bg-[#152144] text-white text-xs font-semibold cursor-pointer">
+            저장 후 동기화
+          </button>
+        </div>
+      </div>
+
+      <div id="conn-test-result" class="hidden p-3 rounded-lg bg-[#F6F4EE] border border-[#E5E0D5] text-[11px] space-y-1"></div>
+    </form>
+
+    <div class="p-3 rounded-lg bg-[#EEF3FA]/70 border border-[#CFDDF4] space-y-1.5">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-[#1E2D5A]">작업표시줄 독립 프로그램(PWA)으로 설치</span>
+        ${deferredInstallPrompt ? `<button type="button" onclick="triggerPwaInstall()" class="px-2.5 py-1 rounded-md bg-[#1E2D5A] text-white text-[11px] font-semibold cursor-pointer">지금 앱 설치</button>` : ''}
+      </div>
+      <p class="text-[11px] text-[#4E4A43] leading-relaxed">
+        크롬 또는 엣지 브라우저에서 주소창 오른쪽의 <strong>[앱 설치]</strong> 아이콘(또는 메뉴 → <em>전송, 저장 및 공유 → 앱으로 페이지 설치</em>)을 클릭하면 전용 아이콘으로 작업표시줄에 고정해 독립 프로그램처럼 쓸 수 있습니다.
+      </p>
+    </div>
+
+    <div class="flex items-center justify-between text-[11px] text-[#6B6760] pt-1">
+      <span>현재 모드: <strong class="${connected ? 'text-[#225438]' : 'text-[#8C4718]'}">${connected ? `실시간 연동 (${syncMeta.academicYear})` : '데모 미리보기'}</strong></span>
+      ${connected ? `<button type="button" onclick="disconnectLiveMode()" class="text-[#C85A53] hover:underline font-semibold cursor-pointer">연결 해제</button>` : ''}
+    </div>
+  `;
+
+  document.getElementById('modal-footer').innerHTML = `
+    <span class="text-[11px] text-[#8C867C]">연결 정보는 이 PC 브라우저에만 안전하게 저장됩니다.</span>
+    <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg bg-[#EAE6DC] hover:bg-[#DFD9CC] text-xs font-semibold text-[#2C2B28] cursor-pointer">닫기</button>
+  `;
+
+  showModal();
+}
+
+async function testConnectionFromModal() {
+  const apiUrl = document.getElementById('conn-api-url')?.value.trim();
+  const pin = document.getElementById('conn-api-pin')?.value.trim();
+  const box = document.getElementById('conn-test-result');
+  if (!apiUrl || !pin || !box) {
+    showToast('웹 앱 URL과 PIN을 모두 입력하세요', true);
+    return;
+  }
+
+  box.classList.remove('hidden');
+  box.innerHTML = `<div class="text-[#6B6760]">서버 연결 상태를 확인하는 중...</div>`;
+
+  try {
+    const res = await callGasApi('ping', {}, { apiUrl, pin });
+    const dbBadge = (ok, label) => `<span class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${ok ? 'wcat-green' : 'wcat-red'}">${ok ? '✓' : '✕'} ${label}</span>`;
+    const calsHtml = (res.calendars || []).map(c => dbBadge(c.found, c.category)).join(' ');
+    box.innerHTML = `
+      <div class="font-bold text-[#225438]">✅ 연결 성공! (${esc(res.academicYear || CURRENT_ACADEMIC_YEAR)})</div>
+      <div class="flex flex-wrap gap-1 pt-1">
+        ${dbBadge(res.hasLessonDb, '수업 DB')}
+        ${dbBadge(res.hasWorkDb, '업무 DB')}
+        ${dbBadge(res.hasLifeDb, '일상 DB')}
+      </div>
+      <div class="flex flex-wrap gap-1 pt-1">${calsHtml}</div>
+    `;
+  } catch (err) {
+    box.innerHTML = `<div class="font-bold text-[#A8322B]">❌ 연결 실패: ${esc(err.message)}</div>`;
+  }
+}
+
+async function submitConnectionSetup(e) {
+  e.preventDefault();
+  const apiUrl = document.getElementById('conn-api-url')?.value.trim();
+  const pin = document.getElementById('conn-api-pin')?.value.trim();
+  if (!apiUrl || !pin) return;
+
+  saveConnConfig(apiUrl, pin);
+  state = getEmptyLiveState();
+  closeModal();
+  renderAll();
+  await bootstrapFromServer(false);
+}
+
+function disconnectLiveMode() {
+  try {
+    localStorage.removeItem(CONN_STORAGE_KEY);
+    localStorage.removeItem(LIVE_CACHE_KEY);
+  } catch (e) {}
+  connConfig = { apiUrl: '', pin: '' };
+  syncMeta.status = 'demo';
+  state = loadState();
+  closeModal();
+  renderAll();
+  showToast('연결이 해제되었습니다');
+}
+
+async function triggerPwaInstall() {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  closeModal();
+}
+
+function showModal() {
+  const m = document.getElementById('modal-backdrop');
+  if (!m) return;
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+}
+
+function closeModal() {
+  const m = document.getElementById('modal-backdrop');
+  if (!m) return;
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeModal();
+});
+
+// =========================================================================
+// 9. APPLICATION BOOT
+// =========================================================================
+window.onload = () => {
+  renderAll();
+  if (isLiveMode()) {
+    bootstrapFromServer(true);
+  } else if (window.self === window.top && location.protocol.startsWith('http')) {
+    openConnectionModal();
+  }
+};

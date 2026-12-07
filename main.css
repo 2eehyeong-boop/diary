@@ -1,0 +1,169 @@
+* {
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  box-sizing: border-box;
+}
+
+/* Base Typography: 10pt Readability Scale (with responsive scaling on smaller windows) */
+html {
+  font-size: 18px;
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 1023px) {
+  html {
+    font-size: 16.5px;
+  }
+}
+
+@media (max-width: 640px) {
+  html {
+    font-size: 15.5px;
+  }
+}
+
+body {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: #E6E1D8;
+  color: #2C2B28;
+  font-size: 10pt;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* 10pt-based readable scale across all compact Tailwind classes */
+.text-xs { font-size: 10pt !important; line-height: 1.45 !important; }
+.text-sm { font-size: 11pt !important; line-height: 1.4 !important; }
+.text-base { font-size: 12pt !important; line-height: 1.35 !important; }
+.text-xl { font-size: 14.5pt !important; line-height: 1.3 !important; }
+.text-\[11px\] { font-size: 9.5pt !important; }
+.text-\[10\.5px\] { font-size: 9pt !important; }
+.text-\[10px\] { font-size: 8.8pt !important; }
+.text-\[9\.5px\] { font-size: 8.2pt !important; }
+
+@media (max-width: 768px) {
+  .text-xs { font-size: 9.5pt !important; }
+  .text-sm { font-size: 10.5pt !important; }
+  .text-base { font-size: 11.5pt !important; }
+  .text-xl { font-size: 13pt !important; }
+  .text-\[11px\] { font-size: 9pt !important; }
+  .text-\[10\.5px\] { font-size: 8.5pt !important; }
+  .text-\[10px\] { font-size: 8.2pt !important; }
+}
+
+/* Clean solid warm off-white paper spread */
+.paper-surface {
+  background-color: #FCFBF7;
+  box-shadow:
+    0 10px 30px -10px rgba(44, 40, 32, 0.14),
+    4px 0 12px -4px rgba(44, 40, 32, 0.08);
+}
+
+/* Seamless Post-it / Index Flag Styling */
+.index-flag-inactive {
+  margin-left: -4px;
+  padding-left: 4px;
+  width: 31px;
+  font-size: 9.5pt !important;
+  box-shadow: inset 4px 0 6px -3px rgba(44, 40, 32, 0.14), 1px 1px 2px rgba(44, 40, 32, 0.05);
+  transition: transform 0.15s ease, width 0.15s ease, opacity 0.15s ease;
+}
+.index-flag-inactive:hover {
+  width: 34px;
+}
+.index-flag-active {
+  margin-left: -2px;
+  padding-left: 2px;
+  width: 33px;
+  font-size: 9.5pt !important;
+  background-color: #FCFBF7 !important;
+  border-left: none !important;
+  box-shadow: 2px 2px 6px -2px rgba(44, 40, 32, 0.1);
+  position: relative;
+  z-index: 25;
+}
+.index-flag-active::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  right: 2px;
+  width: 3px;
+  border-radius: 999px;
+  background-color: var(--flag-accent, #DFD1B4);
+}
+
+/* Thin custom scrollbars */
+.paper-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.paper-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.paper-scroll::-webkit-scrollbar-thumb {
+  background: rgba(120, 113, 100, 0.22);
+  border-radius: 999px;
+}
+.paper-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 113, 100, 0.4);
+}
+
+/* Calendar 6-Category Pill Tokens */
+.chip-학사일정 { background-color: #E8EFFA; color: #1E2D5A; border-left: 2.5px solid #4A749C; }
+.chip-수업·면학 { background-color: #E7F2EC; color: #225438; border-left: 2.5px solid #3A7856; }
+.chip-업무 { background-color: #FDEEE2; color: #8C4718; border-left: 2.5px solid #D97736; }
+.chip-개인 { background-color: #FBF4E4; color: #785814; border-left: 2.5px solid #D4A738; }
+.chip-공휴일 { background-color: #FCEAE8; color: #A8322B; border-left: 2.5px solid #C85A53; }
+.chip-생일 { background-color: #F1ECF8; color: #4A3373; border-left: 2.5px solid #7C5DB8; }
+
+/* Default Subject timetable chips */
+.subj-세계사 { background-color: #E7F2EC; color: #225438; }
+.subj-통합사회 { background-color: #E8EFFA; color: #1E2D5A; }
+.subj-논술 { background-color: #F1ECF8; color: #4A3373; }
+.subj-공강 { background-color: #F3F0E9; color: #7C776E; border: 1px dashed #D5CFC2; }
+.subj-기타 { background-color: #F3F0E9; color: #5E5A53; }
+
+/* Notion 10-Color Tag Palette */
+.wcat-default { background-color: #F4F3F0; color: #4E4A43; border: 1px solid #E2DFD7; }
+.wcat-gray { background-color: #ECEAE6; color: #4A4741; border: 1px solid #D8D4CC; }
+.wcat-brown { background-color: #F3EAE4; color: #6B4732; border: 1px solid #E2D1C6; }
+.wcat-orange { background-color: #FDEEE2; color: #8C4718; border: 1px solid #F2D3BA; }
+.wcat-yellow { background-color: #FBF4E4; color: #825F12; border: 1px solid #EAD9AF; }
+.wcat-green { background-color: #E7F2EC; color: #225438; border: 1px solid #C6E0D0; }
+.wcat-blue { background-color: #E8EFFA; color: #1E2D5A; border: 1px solid #CFDDF4; }
+.wcat-purple { background-color: #F1ECF8; color: #4A3373; border: 1px solid #DCD3EE; }
+.wcat-pink { background-color: #FCECF0; color: #8C2D46; border: 1px solid #F2CFD8; }
+.wcat-red { background-color: #FCEAE8; color: #A8322B; border: 1px solid #F2C8C4; }
+
+/* Work Status Badges */
+.st-시작전 { background-color: #F2EFEA; color: #615D56; border: 1px solid #DED9CE; }
+.st-진행중 { background-color: #E8EFFA; color: #1E2D5A; border: 1px solid #C7DBF0; }
+.st-완료 { background-color: #E7F2EC; color: #225438; border: 1px solid #C6E0D0; }
+
+/* Long-press button feel */
+.link-box-btn {
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+@keyframes fadeQuick {
+  from { opacity: 0.65; }
+  to { opacity: 1; }
+}
+.fade-quick {
+  animation: fadeQuick 0.14s ease-out forwards;
+}
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.spin-sync {
+  animation: spinSlow 0.9s linear infinite;
+}
