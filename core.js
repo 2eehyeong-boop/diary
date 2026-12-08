@@ -270,6 +270,8 @@ function syncAuxStateDebounced() {
       weeklyGoalTags: state.weeklyGoalTags,
       lifeTrackers: state.lifeTrackers,
       dailyLogs: normalizeDailyLogs(state.dailyLogs),
+      lifeProjects: normalizeLifeProjects(state.lifeProjects),
+      lifeNoteProjectMap: normalizeLifeNoteProjectMap(state.lifeNoteProjectMap),
     });
   }, 1000);
 }
@@ -344,6 +346,12 @@ function applyBootstrapData(data) {
     }
     if (Array.isArray(data.auxState.dailyLogs)) {
       state.dailyLogs = normalizeDailyLogs(data.auxState.dailyLogs);
+    }
+    if (Array.isArray(data.auxState.lifeProjects)) {
+      state.lifeProjects = normalizeLifeProjects(data.auxState.lifeProjects);
+    }
+    if (data.auxState.lifeNoteProjectMap && typeof data.auxState.lifeNoteProjectMap === 'object') {
+      state.lifeNoteProjectMap = normalizeLifeNoteProjectMap(data.auxState.lifeNoteProjectMap);
     }
   }
 
@@ -620,6 +628,7 @@ function getEmptyLiveState() {
     lifeNoteFilter: '전체',
     lifeMonthFilter: '전체',
     selectedLifeNoteId: null,
+    selectedLifeProjectId: '', // '' = 전체, '__UNASSIGNED__' = 미배정, else project.id
     lifeScratchpad: '',
 
     events: [],
@@ -635,6 +644,8 @@ function getEmptyLiveState() {
       { name: '루틴 3', days: [false, false, false, false, false, false, false] },
     ],
     dailyLogs: ['', '', '', '', '', '', ''],
+    lifeProjects: [],
+    lifeNoteProjectMap: {},
     lifeCategories: getDefaultLifeCategories(),
     lifeNotes: [],
   };
@@ -716,6 +727,10 @@ function getDemoState() {
   ];
   base.selectedWorkTaskId = 'demo-wt-1';
   base.weeklyGoalTags = [{ id: 'dwg1', text: '다이어리 실제 연동 완료하기' }];
+  base.lifeProjects = [
+    { id: 'lp-demo-1', name: '겨울 러닝' },
+    { id: 'lp-demo-2', name: `${TODAY_YEAR} 맛집탐방` },
+  ];
   return base;
 }
 
@@ -725,6 +740,32 @@ function normalizeTrackerDays(days) {
 
 function normalizeDailyLogs(logs) {
   return Array.from({ length: 7 }, (_, i) => String((logs && logs[i]) ?? ''));
+}
+
+function normalizeLifeProjects(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  list.forEach((p, idx) => {
+    const name = String(p?.name || '').trim();
+    if (!name) return;
+    const id = String(p?.id || `lp-${idx}-${name}`);
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push({ id, name });
+  });
+  return out;
+}
+
+function normalizeLifeNoteProjectMap(mapObj) {
+  if (!mapObj || typeof mapObj !== 'object' || Array.isArray(mapObj)) return {};
+  const out = {};
+  Object.entries(mapObj).forEach(([k, v]) => {
+    if (k && typeof v === 'string' && v.trim()) {
+      out[k] = v.trim();
+    }
+  });
+  return out;
 }
 
 function loadState() {
@@ -777,6 +818,9 @@ function loadState() {
       days: normalizeTrackerDays(tr?.days)
     }));
     merged.dailyLogs = normalizeDailyLogs(merged.dailyLogs);
+    merged.lifeProjects = normalizeLifeProjects(merged.lifeProjects);
+    merged.lifeNoteProjectMap = normalizeLifeNoteProjectMap(merged.lifeNoteProjectMap);
+    if (typeof merged.selectedLifeProjectId !== 'string') merged.selectedLifeProjectId = '';
     return merged;
   } catch (e) {
     return defaults;

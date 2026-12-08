@@ -1,5 +1,5 @@
 // =========================================================================
-// TAB 4: 일상 — 비대칭 3등분 (24% 주간 컨트롤 : 43% 버튼 필터 + 5열 아카이브 : 33% 6행+3:4썸네일 전용 기록장)
+// TAB 4: 일상 — 4단 프로젝트 중심 구성 (23% 주간 컨트롤 : 13% 프로젝트 : 31% 4열 아카이브 : 33% 7템플릿 전용 기록장)
 // =========================================================================
 const FALLBACK_LIFE_TAG_MAP = {
   '독서·기록': '독서',
@@ -21,6 +21,16 @@ function safeNormalizeLifeTag(tag) {
 function safeNormalizeDailyLogs(logs) {
   if (typeof normalizeDailyLogs === 'function') return normalizeDailyLogs(logs);
   return Array.from({ length: 7 }, (_, i) => String((logs && logs[i]) ?? ''));
+}
+
+function safeNormalizeLifeProjects(list) {
+  if (typeof normalizeLifeProjects === 'function') return normalizeLifeProjects(list);
+  return Array.isArray(list) ? list.filter(p => p && String(p.name || '').trim()) : [];
+}
+
+function safeNormalizeLifeNoteProjectMap(mapObj) {
+  if (typeof normalizeLifeNoteProjectMap === 'function') return normalizeLifeNoteProjectMap(mapObj);
+  return (mapObj && typeof mapObj === 'object' && !Array.isArray(mapObj)) ? mapObj : {};
 }
 
 const CULTURE_GENRES = ['영화', '음악', '전시', '공연', '게임', '시리즈'];
@@ -138,9 +148,11 @@ const SINGLE_LINE_LIFE_KEYS = new Set([
 
 const RATING_LIFE_KEYS = new Set(['별점', '만족도']);
 
-// UI transient state for Option B category picker & quick-add tag
-let lifeCategoryPickerOpen = false;
+// UI transient state
 let lifeQuickAddTagOverride = null;
+let lifeProjectAddOpen = false;
+let draggedLifeProjectId = null;
+let lifeProjectDropPos = 'before';
 
 function getLifeSchema(tag) {
   const norm = safeNormalizeLifeTag(tag);
@@ -161,6 +173,42 @@ function getSchemaOrderedKeys(tag) {
   });
   (schema.sections || []).forEach(s => keys.push(s.key));
   return keys;
+}
+
+function getLifeNoteProjectId(note) {
+  if (!note) return '';
+  const map = safeNormalizeLifeNoteProjectMap(state.lifeNoteProjectMap);
+  const pid = map[note.id] || (note.notionPageId ? map[note.notionPageId] : '') || '';
+  if (!pid) return '';
+  const projects = safeNormalizeLifeProjects(state.lifeProjects);
+  return projects.some(p => p.id === pid) ? pid : '';
+}
+
+function setLifeNoteProjectMapping(note, projectId) {
+  if (!note) return;
+  state.lifeNoteProjectMap = safeNormalizeLifeNoteProjectMap(state.lifeNoteProjectMap);
+  if (projectId) {
+    state.lifeNoteProjectMap[note.id] = projectId;
+    if (note.notionPageId) state.lifeNoteProjectMap[note.notionPageId] = projectId;
+  } else {
+    delete state.lifeNoteProjectMap[note.id];
+    if (note.notionPageId) delete state.lifeNoteProjectMap[note.notionPageId];
+  }
+}
+
+function migrateLifeNoteProjectId(oldId, newNote) {
+  if (!oldId || !newNote) return false;
+  state.lifeNoteProjectMap = safeNormalizeLifeNoteProjectMap(state.lifeNoteProjectMap);
+  const pid = state.lifeNoteProjectMap[oldId];
+  if (!pid) return false;
+  if (newNote.id && newNote.id !== oldId) {
+    state.lifeNoteProjectMap[newNote.id] = pid;
+    delete state.lifeNoteProjectMap[oldId];
+  }
+  if (newNote.notionPageId) {
+    state.lifeNoteProjectMap[newNote.notionPageId] = pid;
+  }
+  return true;
 }
 
 function parseRatingNumber(rawVal) {
@@ -209,7 +257,6 @@ function parseLifeNoteData(tag, rawBody) {
 
   const flush = () => {
     if (!currentKey) return;
-    // Remove a single trailing blank line inserted as section separator
     while (buffer.length > 0 && buffer[buffer.length - 1] === '') {
       buffer.pop();
     }
@@ -282,7 +329,6 @@ function serializeLifeNoteData(tag, data) {
     pushEntry(k, data[k]);
   });
 
-  // Preserve non-empty fields from other categories if user switched categories
   Object.entries(data || {}).forEach(([k, v]) => {
     if (!used.has(k) && ALL_KNOWN_LIFE_KEYS.has(k)) {
       pushEntry(k, v);
@@ -345,7 +391,7 @@ function renderRatingStarsHtml(noteId, ratingKey, score) {
 }
 
 function renderLifeTopRowsHtml(noteId, schema, data) {
-  return (schema.topRows || []).map((row, idx) => {
+  return (schema.topRows || []).map((row) => {
     if (row.type === 'hashtags') {
       const tags = parseHashtagList(data[row.key]);
       return `
@@ -455,18 +501,43 @@ function renderLifestyle() {
   if (!Array.isArray(state.lifeNotes)) state.lifeNotes = [];
   if (!Array.isArray(state.lifeTrackers)) state.lifeTrackers = [];
 
+  state.lifeProjects = safeNormalizeLifeProjects(state.lifeProjects);
+  state.lifeNoteProjectMap = safeNormalizeLifeNoteProjectMap(state.lifeNoteProjectMap);
+  const lifeProjects = state.lifeProjects;
+  const projectById = new Map(lifeProjects.map(p => [p.id, p]));
+
+  // Active project selection: '' = 전체, '__UNASSIGNED__' = 미배정, else project.id
+  const selProjId = typeof state.selectedLifeProjectId === 'string' ? state.selectedLifeProjectId : '';
+  const isUnassignedProj = selProjId === '__UNASSIGNED__';
+  const activeProject = (!isUnassignedProj && selProjId) ? (projectById.get(selProjId) || null) : null;
+  if (selProjId && !isUnassignedProj && !activeProject) {
+    state.selectedLifeProjectId = '';
+  }
+
+  // Compute note counts per project
+  const projCountMap = {};
+  let unassignedCount = 0;
+  state.lifeNotes.forEach(n => {
+    const pid = getLifeNoteProjectId(n);
+    if (pid) projCountMap[pid] = (projCountMap[pid] || 0) + 1;
+    else unassignedCount++;
+  });
+
   // Dynamic month options from lifeNotes (YYYY-MM descending)
   const monthSet = new Set([TODAY_STR.slice(0, 7)]);
-  (state.lifeNotes || []).forEach(n => {
+  state.lifeNotes.forEach(n => {
     if (n.date && /^\d{4}-\d{2}/.test(n.date)) monthSet.add(n.date.slice(0, 7));
   });
   const monthOptions = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
 
-  const activeFilter = state.lifeNoteFilter === '전체' ? '전체' : safeNormalizeLifeTag(state.lifeNoteFilter);
-
+  // Filter notes strictly by selected project + month filter (NO 7-color filter buttons)
   const filteredNotes = state.lifeNotes.filter(n => {
-    const noteTag = safeNormalizeLifeTag(n.tag);
-    if (activeFilter !== '전체' && noteTag !== activeFilter) return false;
+    const pid = getLifeNoteProjectId(n);
+    if (isUnassignedProj) {
+      if (pid) return false;
+    } else if (activeProject) {
+      if (pid !== activeProject.id) return false;
+    }
     if (state.lifeMonthFilter && state.lifeMonthFilter !== '전체') {
       if (!n.date || !n.date.startsWith(state.lifeMonthFilter)) return false;
     }
@@ -485,14 +556,17 @@ function renderLifestyle() {
   const dailyLogs = safeNormalizeDailyLogs(state.dailyLogs);
   const todayDow = NOW_DATE.getDay();
 
-  // COL 1 (25%): 주간 목표 / 주간 루틴 / 하루 기록(일~토 2줄) / 자유메모
+  // =========================================================================
+  // COL 1 (23%): 주간 목표 / 주간 루틴 / 하루 기록(일~토 2줄) / 자유메모
+  // =========================================================================
   const col1 = `
-    <section class="w-full lg:w-[25%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
+    <section class="w-full lg:w-[23%] lg:h-full p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
       <!-- 1. 주간 목표 + 주간 결산 -->
       <div class="bg-white border border-[#E5E0D5] rounded-xl p-2 space-y-1.5 shrink-0">
         <div class="flex items-center justify-between">
           <h3 class="text-xs font-bold text-[#1E2D5A]">주간 목표</h3>
           <button type="button" onclick="archiveWeeklySettlement()"
+            title="${TODAY_YEAR} 주간결산 프로젝트에 자동 저장"
             class="px-2 py-0.5 rounded-md bg-[#1E2D5A] hover:bg-[#152144] text-white text-[10.5px] font-semibold cursor-pointer transition-colors">
             주간 결산
           </button>
@@ -525,9 +599,9 @@ function renderLifestyle() {
             <thead class="sticky top-0 bg-white z-10 text-[10px] text-[#6B6760] border-b border-[#EFECE4]">
               <tr>
                 <th class="text-left pb-1 font-semibold">항목</th>
-                ${days.map((d, i) => `<th class="text-center pb-1 w-[19px] font-semibold ${i === 0 ? 'text-[#C85A53]' : i === 6 ? 'text-[#4A749C]' : ''}">${d}</th>`).join('')}
-                <th class="text-right pb-1 w-8 font-semibold">달성</th>
-                <th class="w-4"></th>
+                ${days.map((d, i) => `<th class="text-center pb-1 w-[18px] font-semibold ${i === 0 ? 'text-[#C85A53]' : i === 6 ? 'text-[#4A749C]' : ''}">${d}</th>`).join('')}
+                <th class="text-right pb-1 w-7 font-semibold">달성</th>
+                <th class="w-3.5"></th>
               </tr>
             </thead>
             <tbody class="divide-y divide-[#EFECE4]">
@@ -545,7 +619,7 @@ function renderLifestyle() {
                     ${rowDays.map((val, cIdx) => `
                       <td class="py-1 text-center">
                         <button type="button" onclick="toggleLifeTracker(${rIdx}, ${cIdx})"
-                          class="w-[17px] h-[17px] rounded border transition-colors inline-flex items-center justify-center text-[9.5px] cursor-pointer ${val ? 'bg-[#1E2D5A] border-[#1E2D5A] text-white' : 'border-[#D5CFC2] bg-[#FCFBF7] hover:bg-[#F2EFE8]'}">
+                          class="w-[16px] h-[16px] rounded border transition-colors inline-flex items-center justify-center text-[9px] cursor-pointer ${val ? 'bg-[#1E2D5A] border-[#1E2D5A] text-white' : 'border-[#D5CFC2] bg-[#FCFBF7] hover:bg-[#F2EFE8]'}">
                           ${val ? '✓' : ''}
                         </button>
                       </td>
@@ -562,7 +636,7 @@ function renderLifestyle() {
         </div>
       </div>
 
-      <!-- 3. 하루 기록 (일~토 각 2줄, 주간 결산 시 이번 주 회고로 자동 취합 후 초기화) -->
+      <!-- 3. 하루 기록 (일~토 각 2줄, 주간 결산 시 회고 연동) -->
       <div class="flex-initial min-h-[175px] bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-col gap-1 overflow-hidden">
         <div class="flex items-center justify-between shrink-0">
           <h3 class="text-xs font-bold text-[#1E2D5A]">하루 기록</h3>
@@ -603,62 +677,119 @@ function renderLifestyle() {
     </section>
   `;
 
-  // Quick-add target category: follows active filter button, or override when on '전체' (default '일상')
-  const quickTargetTag = activeFilter !== '전체'
-    ? activeFilter
-    : (lifeQuickAddTagOverride && lifeCats.some(c => c.name === lifeQuickAddTagOverride)
-      ? lifeQuickAddTagOverride
-      : (lifeCats.some(c => c.name === '일상') ? '일상' : (lifeCats[0]?.name || '일상')));
-  const quickTargetBadgeCls = getCategoryBadgeClass(lifeCats, quickTargetTag);
+  // =========================================================================
+  // COL 2 (13%): 일상 프로젝트 목록 (완료 영역 없음 · 무한 추가 · 드래그 순서 변경)
+  // =========================================================================
+  const col2Projects = `
+    <section class="w-full lg:w-[13%] lg:h-full p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
+      <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1 shrink-0">
+        <h2 class="text-sm font-bold text-[#1E2D5A] truncate">프로젝트</h2>
+        <button type="button" onclick="toggleLifeProjectAddForm()"
+          title="새 일상 프로젝트 추가"
+          class="px-1.5 py-0.5 rounded-md bg-[#F6F4EE] hover:bg-[#EAE6DC] border border-[#E5E0D5] text-[10.5px] font-bold text-[#1E2D5A] cursor-pointer shrink-0">
+          ${lifeProjectAddOpen ? '닫기' : '+ 추가'}
+        </button>
+      </div>
 
-  // COL 2 (42%): 일상 아카이브 (원클릭 무지개 7색 버튼 필터 + 월별 필터 & 컴팩트 5열 3:4 카드 그리드)
-  const col2 = `
-    <section class="w-full lg:w-[42%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
+      <!-- Inline Quick Project Add -->
+      ${lifeProjectAddOpen ? `
+        <form onsubmit="submitQuickLifeProject(event)" class="bg-white border border-[#1E2D5A]/40 rounded-lg p-1.5 space-y-1.5 shrink-0 fade-quick">
+          <input id="lp-quick-name" type="text" required placeholder="프로젝트명 (예: 겨울 러닝)"
+            class="w-full text-[11px] bg-[#FCFBF7] border border-[#E5E0D5] rounded px-2 py-1 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]" />
+          <div class="flex justify-end gap-1">
+            <button type="button" onclick="toggleLifeProjectAddForm()" class="px-1.5 py-0.5 rounded text-[10px] text-[#6B6760] hover:bg-[#F2EFE8] cursor-pointer">취소</button>
+            <button type="submit" class="px-2 py-0.5 rounded bg-[#1E2D5A] text-white text-[10px] font-semibold cursor-pointer">추가</button>
+          </div>
+        </form>
+      ` : ''}
+
+      <!-- 전체 / 미배정 -->
+      <div class="grid grid-cols-2 gap-1 shrink-0">
+        <button type="button" onclick="selectLifeProject('')"
+          class="px-1.5 py-1 rounded-lg border text-[10.5px] font-bold text-center cursor-pointer transition-colors truncate ${(!isUnassignedProj && !activeProject) ? 'bg-[#1E2D5A] text-white border-[#1E2D5A]' : 'bg-white text-[#4E4A43] border-[#E5E0D5] hover:bg-[#F6F4EE]'}">
+          전체 <span class="font-normal opacity-75">${state.lifeNotes.length}</span>
+        </button>
+        <button type="button" onclick="selectLifeProject('__UNASSIGNED__')"
+          class="px-1.5 py-1 rounded-lg border text-[10.5px] font-bold text-center cursor-pointer transition-colors truncate ${isUnassignedProj ? 'bg-[#1E2D5A] text-white border-[#1E2D5A]' : 'bg-white text-[#4E4A43] border-[#E5E0D5] hover:bg-[#F6F4EE]'}">
+          미배정 <span class="font-normal opacity-75">${unassignedCount}</span>
+        </button>
+      </div>
+
+      <!-- Flat Reorderable Project List (No completed section) -->
+      <div data-scroll-key="life-projects-list" class="flex-1 min-h-[120px] lg:min-h-0 overflow-y-auto paper-scroll space-y-1 pr-0.5">
+        ${lifeProjects.length === 0
+          ? `<div class="p-3 text-center text-[10.5px] text-[#99948B] bg-white/70 border border-dashed border-[#E5E0D5] rounded-lg leading-relaxed">상단 '+ 추가'로<br/>일상 프로젝트를<br/>만들어보세요</div>`
+          : lifeProjects.map(p => {
+            const isSel = activeProject && activeProject.id === p.id;
+            const cnt = projCountMap[p.id] || 0;
+            return `
+              <div draggable="true"
+                ondragstart="handleLifeProjectDragStart(event, '${escJs(p.id)}')"
+                ondragover="handleLifeProjectDragOver(event, '${escJs(p.id)}')"
+                ondragleave="handleLifeProjectDragLeave(event)"
+                ondrop="handleLifeProjectDrop(event, '${escJs(p.id)}')"
+                ondragend="handleLifeProjectDragEnd()"
+                onclick="selectLifeProject('${escJs(p.id)}')"
+                title="${esc(p.name)} (${cnt}건) — 클릭: 보기 / 드래그: 순서 변경"
+                class="lp-drag-item group px-2 py-1.5 rounded-lg border cursor-grab active:cursor-grabbing transition-all flex items-center justify-between gap-1 min-w-0 ${isSel ? 'bg-[#EEF3FA] border-[#1E2D5A]/60 text-[#1E2D5A] shadow-xs' : 'bg-white border-[#E5E0D5] text-[#2C2B28] hover:bg-[#FAF9F5]'}">
+                <div class="flex items-center gap-1 min-w-0 flex-1">
+                  <span class="text-[9.5px] text-[#C0BAB0] group-hover:text-[#6B6760] select-none shrink-0 leading-none">⋮⋮</span>
+                  <span class="text-[11.5px] truncate ${isSel ? 'font-bold' : 'font-medium'}">${esc(p.name)}</span>
+                </div>
+                <div class="flex items-center gap-0.5 shrink-0">
+                  <span class="text-[10px] font-semibold ${isSel ? 'text-[#1E2D5A]/80' : 'text-[#8C867C]'}">${cnt}</span>
+                  <button type="button" onclick="event.stopPropagation(); openLifeProjectEditModal('${escJs(p.id)}')" title="이름 수정 · 삭제"
+                    class="opacity-0 group-hover:opacity-100 px-0.5 rounded text-[10px] text-[#6B6760] hover:text-[#1E2D5A] hover:bg-white cursor-pointer">✎</button>
+                </div>
+              </div>
+            `;
+          }).join('')
+        }
+      </div>
+    </section>
+  `;
+
+  // =========================================================================
+  // COL 3 (31%): 선택된 프로젝트 아카이브 (7색 조회 버튼 제거 · 4열 3:4 카드 그리드)
+  // =========================================================================
+  const quickTargetTag = (lifeQuickAddTagOverride && lifeCats.some(c => c.name === lifeQuickAddTagOverride))
+    ? lifeQuickAddTagOverride
+    : (lifeCats.some(c => c.name === '일상') ? '일상' : (lifeCats[0]?.name || '일상'));
+  const quickTargetBadgeCls = getCategoryBadgeClass(lifeCats, quickTargetTag);
+  const archiveHeading = activeProject
+    ? activeProject.name
+    : (isUnassignedProj ? '미배정 기록' : '전체 기록');
+
+  const col3Archive = `
+    <section class="w-full lg:w-[31%] lg:h-full p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1.5 shrink-0">
-        <h2 class="text-base font-bold text-[#1E2D5A]">일상 기록</h2>
-        <div class="flex items-center gap-1.5">
-          <select onchange="setLifeMonthFilter(this.value)" class="text-xs font-bold bg-white border border-[#E5E0D5] rounded-lg px-2 py-0.5 text-[#1E2D5A] focus:outline-none cursor-pointer">
+        <h2 class="text-sm font-bold text-[#1E2D5A] truncate">${esc(archiveHeading)}</h2>
+        <div class="flex items-center gap-1 shrink-0">
+          <select onchange="setLifeMonthFilter(this.value)" class="text-[11px] font-bold bg-white border border-[#E5E0D5] rounded-lg px-1.5 py-0.5 text-[#1E2D5A] focus:outline-none cursor-pointer">
             <option value="전체" ${state.lifeMonthFilter === '전체' ? 'selected' : ''}>전체 월</option>
             ${monthOptions.map(ym => `<option value="${ym}" ${state.lifeMonthFilter === ym ? 'selected' : ''}>${ym.replace('-', '.')}</option>`).join('')}
           </select>
-          <button type="button" onclick="openManageCategoriesModal('life')" title="분류 색상 · 노션 동기화 설정"
-            class="px-2 py-0.5 rounded-lg border border-[#E5E0D5] bg-[#F6F4EE] hover:bg-[#EAE6DC] text-[11px] font-semibold text-[#6B6760] hover:text-[#1E2D5A] cursor-pointer">⚙</button>
+          <button type="button" onclick="openManageCategoriesModal('life')" title="템플릿 분류 색상 · 노션 동기화 설정"
+            class="px-1.5 py-0.5 rounded-lg border border-[#E5E0D5] bg-[#F6F4EE] hover:bg-[#EAE6DC] text-[11px] font-semibold text-[#6B6760] hover:text-[#1E2D5A] cursor-pointer">⚙</button>
         </div>
       </div>
 
-      <!-- 1-Click Rainbow Category Filter Buttons -->
-      <div class="flex flex-wrap items-center gap-1 shrink-0">
-        <button type="button" onclick="setLifeNoteFilter('전체')"
-          class="px-2 py-0.5 rounded-md text-[10.5px] font-bold border cursor-pointer transition-all ${activeFilter === '전체' ? 'bg-[#1E2D5A] text-white border-[#1E2D5A] shadow-xs' : 'bg-white text-[#5E5A53] border-[#E5E0D5] hover:bg-[#F6F4EE]'}">
-          전체
-        </button>
-        ${lifeCats.map(c => {
-          const isAct = activeFilter === c.name;
-          return `
-            <button type="button" onclick="setLifeNoteFilter('${escJs(c.name)}')"
-              class="px-2 py-0.5 rounded-md text-[10.5px] cursor-pointer transition-all wcat-${c.color} ${isAct ? 'ring-2 ring-[#1E2D5A] font-extrabold shadow-xs' : 'font-semibold opacity-80 hover:opacity-100'}">
-              ${esc(c.name)}
-            </button>
-          `;
-        }).join('')}
-      </div>
-
-      <!-- Quick Add Form (No dropdown — auto-synced with active button; click badge on '전체' to cycle) -->
-      <form onsubmit="addQuickLifeNote(event)" class="bg-white border border-[#E5E0D5] rounded-xl p-2 flex items-center gap-1.5 shrink-0">
+      <!-- Quick Add Form (Adds directly into currently selected project) -->
+      <form onsubmit="addQuickLifeNote(event)" class="bg-white border border-[#E5E0D5] rounded-xl p-1.5 flex items-center gap-1.5 shrink-0">
         <button type="button" onclick="cycleQuickLifeTag()"
-          title="${activeFilter === '전체' ? '클릭하여 추가할 분류 변경' : '선택된 분류로 바로 추가됩니다'}"
-          class="text-[11px] font-bold px-2 py-1.5 rounded-lg shrink-0 cursor-pointer transition-opacity hover:opacity-85 ${quickTargetBadgeCls}">
+          title="클릭하여 새 기록의 기본 템플릿 변경 (생성 후 우측 상단에서도 바로 변경 가능)"
+          class="text-[10.5px] font-bold px-2 py-1.5 rounded-lg shrink-0 cursor-pointer transition-opacity hover:opacity-85 ${quickTargetBadgeCls}">
           ${esc(quickTargetTag)}
         </button>
-        <input id="ln-quick-title" type="text" placeholder="[${esc(quickTargetTag)}] 새 기록 제목..." class="flex-1 min-w-0 text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1E2D5A]" />
-        <button type="submit" class="px-3 py-1.5 rounded-lg bg-[#1E2D5A] hover:bg-[#152144] text-white text-[11px] font-semibold cursor-pointer shrink-0">추가</button>
+        <input id="ln-quick-title" type="text" placeholder="${activeProject ? `[${esc(activeProject.name)}] 새 기록...` : '새 기록 제목...'}" class="flex-1 min-w-0 text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 py-1.5 focus:outline-none focus:border-[#1E2D5A]" />
+        <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-[#1E2D5A] hover:bg-[#152144] text-white text-[11px] font-semibold cursor-pointer shrink-0">추가</button>
       </form>
 
-      <!-- 5-Column 3:4 Portrait Feed Grid -->
+      <!-- 4-Column 3:4 Portrait Feed Grid -->
       <div data-scroll-key="life-notes-grid" class="flex-1 min-h-[260px] lg:min-h-0 overflow-y-auto paper-scroll pr-0.5">
         ${filteredNotes.length === 0
-          ? `<div class="p-6 text-center text-xs text-[#99948B] bg-white border border-[#E5E0D5] rounded-xl">선택한 조건에 등록된 기록이 없습니다.</div>`
-          : `<div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+          ? `<div class="p-6 text-center text-xs text-[#99948B] bg-white border border-[#E5E0D5] rounded-xl">선택한 프로젝트에 등록된 기록이 없습니다.</div>`
+          : `<div class="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
               ${filteredNotes.map(n => {
                 const isSelected = selectedNote && selectedNote.id === n.id;
                 const displayImg = (n.resolvedPhotoUrl || n.photoUrl || '').trim();
@@ -666,10 +797,13 @@ function renderLifestyle() {
                 const normTag = safeNormalizeLifeTag(n.tag);
                 const catBadgeCls = getCategoryBadgeClass(lifeCats, normTag);
                 const subChip = !hasPhoto ? getLifeCardSummaryChip(n) : '';
+                const notePid = getLifeNoteProjectId(n);
+                const noteProjName = notePid ? (projectById.get(notePid)?.name || '') : '';
+                const cardTitleTooltip = noteProjName ? `[${noteProjName}] ${n.title}` : n.title;
                 if (hasPhoto) {
                   return `
                     <div onclick="selectLifeNote('${escJs(n.id)}')"
-                      title="${esc(n.title)}"
+                      title="${esc(cardTitleTooltip)}"
                       class="aspect-[3/4] rounded-lg overflow-hidden cursor-pointer relative group border transition-all bg-[#F2EFE8] ${isSelected ? 'border-[#1E2D5A] ring-2 ring-[#1E2D5A]/35' : 'border-[#E5E0D5] hover:border-[#1E2D5A]/45'}">
                       <span class="absolute top-1 left-1 z-10 text-[8px] font-bold px-1 py-[1px] rounded truncate max-w-[calc(100%-8px)] shadow-sm ${catBadgeCls}">${esc(normTag)}</span>
                       <img src="${esc(displayImg)}" alt="${esc(n.title)}"
@@ -686,14 +820,14 @@ function renderLifestyle() {
                 }
                 return `
                   <div onclick="selectLifeNote('${escJs(n.id)}')"
-                    title="${esc(n.title)}"
+                    title="${esc(cardTitleTooltip)}"
                     class="aspect-[3/4] rounded-lg p-1.5 cursor-pointer transition-all border flex flex-col justify-between overflow-hidden ${isSelected ? 'bg-[#F4F7FC] border-[#1E2D5A] ring-2 ring-[#1E2D5A]/25' : 'bg-white border-[#E5E0D5] hover:border-[#1E2D5A]/40'}">
                     <div class="flex flex-col items-start gap-0.5 min-w-0 w-full">
                       <span class="text-[8px] font-bold px-1 py-[1px] rounded truncate max-w-full ${catBadgeCls}">${esc(normTag)}</span>
                       <span class="text-[8px] text-[#99948B] pl-0.5">${(n.date || '').slice(5)}</span>
                     </div>
                     <div class="mt-auto w-full space-y-0.5">
-                      ${subChip ? `<div class="text-[8px] font-medium text-[#8C867C] truncate">${esc(subChip)}</div>` : ''}
+                      ${(!activeProject && noteProjName) ? `<div class="text-[8px] font-semibold text-[#1E2D5A]/75 truncate">${esc(noteProjName)}</div>` : (subChip ? `<div class="text-[8px] font-medium text-[#8C867C] truncate">${esc(subChip)}</div>` : '')}
                       <div class="text-[9.5px] font-bold leading-tight line-clamp-2 break-keep ${isSelected ? 'text-[#1E2D5A]' : 'text-[#2C2B28]'}">${esc(n.title)}</div>
                     </div>
                   </div>
@@ -705,50 +839,50 @@ function renderLifestyle() {
     </section>
   `;
 
-  // COL 3 (33%, Full Height): 안 B(배지 클릭 시 7색 버튼 펼침) + 6행 좌측 정보 + 우측 대형 3:4 썸네일 + 하단 비율 분할 기록장
-  let col3Inner = '';
+  // =========================================================================
+  // COL 4 (33%, Full Height): 1행 7색 템플릿 버튼 바 + 프로젝트 토글/날짜 + 6행 좌측 + 우측 대형 3:4 썸네일 + 하단 비율 분할
+  // =========================================================================
+  let col4Inner = '';
   if (!selectedNote) {
-    col3Inner = `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex items-center justify-center text-xs text-[#99948B]">가운데 아카이브에서 일상 기록을 선택하면 분류별 전용 기록장이 열립니다.</div>`;
+    col4Inner = `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex items-center justify-center text-xs text-[#99948B]">가운데 아카이브에서 기록을 선택하거나 새 기록을 추가하면 전용 기록장이 열립니다.</div>`;
   } else {
     const noteTag = safeNormalizeLifeTag(selectedNote.tag);
     const schema = getLifeSchema(noteTag);
     const data = parseLifeNoteData(noteTag, selectedNote.body);
     const selectedDisplayImg = (selectedNote.resolvedPhotoUrl || selectedNote.photoUrl || '').trim();
-    const badgeCls = getCategoryBadgeClass(lifeCats, noteTag);
+    const noteProjId = getLifeNoteProjectId(selectedNote);
 
-    col3Inner = `
-      <div class="flex-1 min-h-[460px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 flex flex-col gap-2 overflow-hidden">
-        <!-- Option B: Collapsible 7-Color Category Switcher (Opens when clicking current badge) -->
-        ${lifeCategoryPickerOpen ? `
-          <div class="p-1.5 rounded-lg bg-[#FAF9F5] border border-[#E5E0D5] flex flex-wrap items-center gap-1 shrink-0 fade-quick">
-            ${lifeCats.map(c => {
-              const isCur = noteTag === c.name;
-              return `
-                <button type="button" onclick="changeSelectedLifeNoteCategory('${escJs(selectedNote.id)}', '${escJs(c.name)}')"
-                  class="px-2 py-0.5 rounded-md text-[10.5px] cursor-pointer transition-all wcat-${c.color} ${isCur ? 'ring-2 ring-[#1E2D5A] font-extrabold' : 'font-semibold opacity-80 hover:opacity-100'}">
-                  ${esc(c.name)}
-                </button>
-              `;
-            }).join('')}
-            <button type="button" onclick="toggleLifeCategoryPicker()" class="ml-auto px-1.5 py-0.5 text-[10.5px] text-[#8C867C] hover:text-[#2C2B28] cursor-pointer">✕</button>
-          </div>
-        ` : ''}
+    col4Inner = `
+      <div class="flex-1 min-h-[480px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 flex flex-col gap-2 overflow-hidden">
+        <!-- Dedicated 1-Row Always-Clickable 7-Template Bar -->
+        <div class="grid grid-cols-7 gap-1 shrink-0 pb-1.5 border-b border-[#EFECE4]">
+          ${lifeCats.map(c => {
+            const isCur = noteTag === c.name;
+            return `
+              <button type="button" onclick="changeSelectedLifeNoteCategory('${escJs(selectedNote.id)}', '${escJs(c.name)}')"
+                title="[${esc(c.name)}] 기록장 양식으로 전환"
+                class="py-1 px-0.5 rounded-md text-[10px] text-center whitespace-nowrap truncate cursor-pointer transition-all wcat-${c.color} ${isCur ? 'ring-2 ring-[#1E2D5A] font-extrabold shadow-xs' : 'font-semibold opacity-70 hover:opacity-100'}">
+                ${esc(c.name)}
+              </button>
+            `;
+          }).join('')}
+        </div>
 
         <!-- TOP AREA: Left 6 Rows (flex-1) + Right Pure 3:4 Large Thumbnail (matches 6-row height) -->
         <div class="flex items-stretch gap-2.5 shrink-0">
           <!-- Left 6 Rows (~224px on xl, ~212px on lg) -->
           <div class="flex-1 min-w-0 h-[212px] xl:h-[224px] flex flex-col gap-1.5">
-            <!-- Row 1: Category Badge (Click to expand Option B) + Date -->
+            <!-- Row 1: Project Selector (토글) + Date -->
             <div class="flex items-center gap-1.5 h-[28px] shrink-0">
-              <button type="button" onclick="toggleLifeCategoryPicker()"
-                title="클릭하여 분류(기록장 양식) 변경"
-                class="h-full px-2 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-opacity hover:opacity-85 shrink-0 ${badgeCls}">
-                <span>${esc(noteTag)}</span>
-                <span class="text-[9px] opacity-70">${lifeCategoryPickerOpen ? '▴' : '▾'}</span>
-              </button>
+              <select onchange="assignSelectedLifeNoteProject('${escJs(selectedNote.id)}', this.value)"
+                title="이 기록이 속할 프로젝트 선택"
+                class="flex-1 min-w-0 h-full text-[11px] font-bold bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 text-[#1E2D5A] focus:outline-none focus:border-[#1E2D5A] cursor-pointer">
+                <option value="" ${!noteProjId ? 'selected' : ''}>미배정</option>
+                ${lifeProjects.map(p => `<option value="${esc(p.id)}" ${noteProjId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+              </select>
               <input type="date" value="${selectedNote.date || TODAY_STR}"
                 onchange="updateSelectedLifeNoteField('${escJs(selectedNote.id)}', 'date', this.value, true)"
-                class="flex-1 min-w-0 h-full text-[11px] bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 text-[#4E4A43] focus:outline-none focus:border-[#1E2D5A]" />
+                class="w-[110px] shrink-0 h-full text-[11px] bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-1.5 text-[#4E4A43] focus:outline-none focus:border-[#1E2D5A]" />
             </div>
 
             <!-- Row 2: Title -->
@@ -758,7 +892,7 @@ function renderLifestyle() {
               placeholder="기록 제목..."
               class="w-full h-[30px] text-sm font-bold text-[#1E2D5A] bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 focus:outline-none focus:border-[#1E2D5A] shrink-0" />
 
-            <!-- Rows 3~5: Category-Specific 3-Row Block -->
+            <!-- Rows 3~5: Template-Specific 3-Row Block -->
             <div class="flex-1 min-h-0 flex flex-col gap-1.5">
               ${renderLifeTopRowsHtml(selectedNote.id, schema, data)}
             </div>
@@ -776,7 +910,7 @@ function renderLifestyle() {
             </div>
           </div>
 
-          <!-- Right Pure 3:4 Thumbnail (Larger than center 5-col cards: ~159x212 on lg, ~168x224 on xl) -->
+          <!-- Right Pure 3:4 Thumbnail -->
           <div class="h-[212px] xl:h-[224px] aspect-[3/4] shrink-0 rounded-xl overflow-hidden border border-[#E5E0D5] bg-[#FAF9F5] relative flex items-center justify-center">
             ${selectedDisplayImg ? `
               <a href="${esc(selectedNote.photoUrl || selectedDisplayImg)}" target="_blank" rel="noopener noreferrer" title="클릭하여 원본 사진 열기" class="block w-full h-full group">
@@ -798,7 +932,7 @@ function renderLifestyle() {
           </div>
         </div>
 
-        <!-- BOTTOM AREA: Category-Specific Percentage-Split Multi-line Sections (100% of remaining height) -->
+        <!-- BOTTOM AREA: Template-Specific Percentage-Split Multi-line Sections -->
         <div class="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden pt-1 border-t border-[#EFECE4]">
           ${(schema.sections || []).map(sec => `
             <div style="flex: ${sec.pct} 1 0%;${sec.minH ? ` min-height: ${sec.minH}px;` : ' min-height: 0;'}" class="flex flex-col overflow-hidden">
@@ -822,33 +956,334 @@ function renderLifestyle() {
     `;
   }
 
-  const col3 = `
-    <section class="w-full lg:w-[33%] lg:h-full p-3 sm:p-3.5 flex flex-col lg:overflow-hidden min-w-0">
-      ${col3Inner}
+  const col4Editor = `
+    <section class="w-full lg:w-[33%] lg:h-full p-2.5 sm:p-3 flex flex-col lg:overflow-hidden min-w-0">
+      ${col4Inner}
     </section>
   `;
 
   return `
     <div data-scroll-key="life-root" class="flex-1 flex flex-col lg:flex-row min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
-      ${col1}${col2}${col3}
+      ${col1}${col2Projects}${col3Archive}${col4Editor}
     </div>
   `;
 }
 
 // =========================================================================
-// CATEGORY SWITCHING & FIELD HANDLERS
+// LIFESTYLE PROJECT CRUD, SELECTION & DRAG REORDERING (WITH UNDO/REDO)
 // =========================================================================
-function toggleLifeCategoryPicker() {
-  lifeCategoryPickerOpen = !lifeCategoryPickerOpen;
+function toggleLifeProjectAddForm() {
+  lifeProjectAddOpen = !lifeProjectAddOpen;
+  renderAll();
+  if (lifeProjectAddOpen) {
+    requestAnimationFrame(() => document.getElementById('lp-quick-name')?.focus());
+  }
+}
+
+function submitQuickLifeProject(e) {
+  e.preventDefault();
+  const inp = document.getElementById('lp-quick-name');
+  const name = (inp?.value || '').trim();
+  if (!name) return;
+
+  state.lifeProjects = safeNormalizeLifeProjects(state.lifeProjects);
+  if (state.lifeProjects.some(p => p.name === name)) {
+    showToast('이미 같은 이름의 프로젝트가 있습니다', true);
+    return;
+  }
+
+  const prevProjects = deepClone(state.lifeProjects);
+  const prevSelId = state.selectedLifeProjectId;
+  const newProj = { id: 'lp-' + Date.now(), name };
+  state.lifeProjects.unshift(newProj);
+  state.selectedLifeProjectId = newProj.id;
+  lifeProjectAddOpen = false;
+  const nextProjects = deepClone(state.lifeProjects);
+
+  saveState(`프로젝트 [${name}] 추가됨`);
+  syncAuxStateDebounced();
+  renderAll();
+
+  pushUndoEntry({
+    label: `일상 프로젝트 [${name}] 추가`,
+    undo: () => {
+      state.lifeProjects = deepClone(prevProjects);
+      state.selectedLifeProjectId = prevSelId;
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state.lifeProjects = deepClone(nextProjects);
+      state.selectedLifeProjectId = newProj.id;
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
+}
+
+function selectLifeProject(projectId) {
+  state.selectedLifeProjectId = projectId || '';
+  if (typeof scrollResetKeys !== 'undefined') scrollResetKeys.add('life-notes-grid');
+
+  // Auto-select the first note matching the chosen project
+  const isUnassigned = state.selectedLifeProjectId === '__UNASSIGNED__';
+  const targetId = (!isUnassigned && state.selectedLifeProjectId) ? state.selectedLifeProjectId : '';
+  const matched = (state.lifeNotes || []).filter(n => {
+    const pid = getLifeNoteProjectId(n);
+    if (isUnassigned) {
+      if (pid) return false;
+    } else if (targetId) {
+      if (pid !== targetId) return false;
+    }
+    if (state.lifeMonthFilter && state.lifeMonthFilter !== '전체') {
+      if (!n.date || !n.date.startsWith(state.lifeMonthFilter)) return false;
+    }
+    return true;
+  });
+
+  if (matched.length > 0 && !matched.some(n => n.id === state.selectedLifeNoteId)) {
+    state.selectedLifeNoteId = matched[0].id;
+  }
+  saveState();
   renderAll();
 }
 
-function cycleQuickLifeTag() {
-  const activeFilter = state.lifeNoteFilter === '전체' ? '전체' : safeNormalizeLifeTag(state.lifeNoteFilter);
-  if (activeFilter !== '전체') {
-    showToast(`[${activeFilter}] 필터가 선택되어 있습니다`);
+function openLifeProjectEditModal(projectId) {
+  const proj = safeNormalizeLifeProjects(state.lifeProjects).find(p => p.id === projectId);
+  if (!proj) return;
+  document.getElementById('modal-subtitle').textContent = '프로젝트 이름을 변경하거나 삭제할 수 있습니다. 삭제해도 내부 기록은 미배정으로 유지됩니다.';
+  document.getElementById('modal-title').textContent = '일상 프로젝트 편집';
+
+  document.getElementById('modal-body').innerHTML = `
+    <form id="life-proj-edit-form" onsubmit="saveLifeProjectEditModal(event, '${escJs(proj.id)}')" class="space-y-3">
+      <div>
+        <label class="block text-[11px] font-bold text-[#6B6760] mb-1">프로젝트 이름</label>
+        <input id="lp-edit-name" type="text" required value="${esc(proj.name)}"
+          placeholder="프로젝트 이름 입력..."
+          class="w-full text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#1E2D5A]" />
+      </div>
+    </form>
+  `;
+
+  document.getElementById('modal-footer').innerHTML = `
+    <button type="button" onclick="deleteLifeProject('${escJs(proj.id)}'); closeModal();" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#C85A53] hover:bg-[#FCEAE8] cursor-pointer">삭제</button>
+    <div class="flex items-center gap-1.5">
+      <button type="button" onclick="closeModal()" class="px-3 py-1.5 rounded-lg text-xs text-[#6B6760] hover:bg-[#EAE6DC] cursor-pointer">취소</button>
+      <button type="button" onclick="document.getElementById('life-proj-edit-form')?.requestSubmit()" class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">저장</button>
+    </div>
+  `;
+  showModal();
+  setTimeout(() => {
+    const el = document.getElementById('lp-edit-name');
+    if (el) { el.focus(); el.select(); }
+  }, 40);
+}
+
+function saveLifeProjectEditModal(e, projectId) {
+  e.preventDefault();
+  const nextName = (document.getElementById('lp-edit-name')?.value || '').trim();
+  if (!nextName) return;
+
+  const projects = safeNormalizeLifeProjects(state.lifeProjects);
+  const target = projects.find(p => p.id === projectId);
+  if (!target) return;
+  if (target.name !== nextName && projects.some(p => p.id !== projectId && p.name === nextName)) {
+    showToast('이미 같은 이름의 프로젝트가 있습니다', true);
     return;
   }
+
+  const prevProjects = deepClone(projects);
+  target.name = nextName;
+  state.lifeProjects = projects;
+  const nextProjects = deepClone(projects);
+
+  closeModal();
+  saveState('프로젝트 이름이 수정되었습니다');
+  syncAuxStateDebounced();
+  renderAll();
+
+  pushUndoEntry({
+    label: `일상 프로젝트 [${nextName}] 수정`,
+    undo: () => {
+      state.lifeProjects = deepClone(prevProjects);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state.lifeProjects = deepClone(nextProjects);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
+}
+
+function deleteLifeProject(projectId) {
+  const projects = safeNormalizeLifeProjects(state.lifeProjects);
+  const target = projects.find(p => p.id === projectId);
+  if (!target) return;
+
+  const prevProjects = deepClone(projects);
+  const prevMap = deepClone(safeNormalizeLifeNoteProjectMap(state.lifeNoteProjectMap));
+  const prevSelId = state.selectedLifeProjectId;
+
+  state.lifeProjects = projects.filter(p => p.id !== projectId);
+  const nextMap = deepClone(prevMap);
+  Object.keys(nextMap).forEach(k => {
+    if (nextMap[k] === projectId) delete nextMap[k];
+  });
+  state.lifeNoteProjectMap = nextMap;
+  if (state.selectedLifeProjectId === projectId) state.selectedLifeProjectId = '';
+
+  const nextProjects = deepClone(state.lifeProjects);
+  saveState();
+  syncAuxStateDebounced();
+  renderAll();
+
+  const entryId = pushUndoEntry({
+    label: `일상 프로젝트 [${target.name}] 삭제`,
+    undo: () => {
+      state.lifeProjects = deepClone(prevProjects);
+      state.lifeNoteProjectMap = deepClone(prevMap);
+      state.selectedLifeProjectId = prevSelId;
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state.lifeProjects = deepClone(nextProjects);
+      state.lifeNoteProjectMap = deepClone(nextMap);
+      if (state.selectedLifeProjectId === projectId) state.selectedLifeProjectId = '';
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
+
+  showToast(`프로젝트 [${target.name}] 삭제됨 (기록은 미배정으로 이동)`, {
+    duration: 5200,
+    actionLabel: '실행 취소',
+    onAction: () => undoByEntryId(entryId),
+  });
+}
+
+function handleLifeProjectDragStart(e, projectId) {
+  draggedLifeProjectId = projectId;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', projectId);
+  e.currentTarget.classList.add('opacity-50');
+}
+
+function handleLifeProjectDragOver(e, targetProjectId) {
+  if (!draggedLifeProjectId || draggedLifeProjectId === targetProjectId) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+
+  const rect = e.currentTarget.getBoundingClientRect();
+  const isAfter = (e.clientY - rect.top) > (rect.height / 2);
+  lifeProjectDropPos = isAfter ? 'after' : 'before';
+
+  e.currentTarget.classList.remove('border-t-2', 'border-t-[#1E2D5A]', 'border-b-2', 'border-b-[#1E2D5A]');
+  if (isAfter) {
+    e.currentTarget.classList.add('border-b-2', 'border-b-[#1E2D5A]');
+  } else {
+    e.currentTarget.classList.add('border-t-2', 'border-t-[#1E2D5A]');
+  }
+}
+
+function handleLifeProjectDragLeave(e) {
+  e.currentTarget.classList.remove('border-t-2', 'border-t-[#1E2D5A]', 'border-b-2', 'border-b-[#1E2D5A]');
+}
+
+function handleLifeProjectDrop(e, targetProjectId) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('border-t-2', 'border-t-[#1E2D5A]', 'border-b-2', 'border-b-[#1E2D5A]');
+  const srcId = draggedLifeProjectId || e.dataTransfer.getData('text/plain');
+  draggedLifeProjectId = null;
+  if (!srcId || srcId === targetProjectId) return;
+
+  const list = safeNormalizeLifeProjects(state.lifeProjects);
+  const fromIdx = list.findIndex(p => p.id === srcId);
+  let toIdx = list.findIndex(p => p.id === targetProjectId);
+  if (fromIdx === -1 || toIdx === -1) return;
+
+  const prevOrderIds = list.map(p => p.id);
+  const [moved] = list.splice(fromIdx, 1);
+  toIdx = list.findIndex(p => p.id === targetProjectId);
+  const insertIdx = lifeProjectDropPos === 'after' ? toIdx + 1 : toIdx;
+  list.splice(insertIdx, 0, moved);
+
+  state.lifeProjects = list;
+  const nextOrderIds = list.map(p => p.id);
+  saveState('프로젝트 순서가 변경되었습니다');
+  syncAuxStateDebounced();
+  renderAll();
+
+  const applyOrder = (ids) => {
+    const byId = new Map(safeNormalizeLifeProjects(state.lifeProjects).map(p => [p.id, p]));
+    const reordered = [];
+    ids.forEach(id => { if (byId.has(id)) { reordered.push(byId.get(id)); byId.delete(id); } });
+    byId.forEach(p => reordered.push(p));
+    state.lifeProjects = reordered;
+    saveState();
+    syncAuxStateDebounced();
+    renderAll();
+  };
+
+  pushUndoEntry({
+    label: `일상 프로젝트 [${moved.name}] 순서 변경`,
+    undo: () => applyOrder(prevOrderIds),
+    redo: () => applyOrder(nextOrderIds),
+  });
+}
+
+function handleLifeProjectDragEnd() {
+  draggedLifeProjectId = null;
+  document.querySelectorAll('.lp-drag-item').forEach(el => {
+    el.classList.remove('opacity-50', 'border-t-2', 'border-t-[#1E2D5A]', 'border-b-2', 'border-b-[#1E2D5A]');
+  });
+}
+
+function assignSelectedLifeNoteProject(noteId, nextProjectId) {
+  const note = state.lifeNotes.find(x => x.id === noteId);
+  if (!note) return;
+  const prevPid = getLifeNoteProjectId(note);
+  const cleanNext = String(nextProjectId || '').trim();
+  if (prevPid === cleanNext) return;
+
+  const projName = cleanNext
+    ? (safeNormalizeLifeProjects(state.lifeProjects).find(p => p.id === cleanNext)?.name || '프로젝트')
+    : '미배정';
+
+  setLifeNoteProjectMapping(note, cleanNext);
+  saveState(`[${projName}]로 이동되었습니다`);
+  syncAuxStateDebounced();
+  renderAll();
+
+  pushUndoEntry({
+    label: `기록 [${note.title}] 프로젝트 [${projName}] 변경`,
+    undo: () => {
+      setLifeNoteProjectMapping(note, prevPid);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      setLifeNoteProjectMapping(note, cleanNext);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
+}
+
+// =========================================================================
+// TEMPLATE SWITCHING & FIELD HANDLERS
+// =========================================================================
+function cycleQuickLifeTag() {
   const cats = state.lifeCategories || [];
   if (cats.length === 0) return;
   const curName = lifeQuickAddTagOverride || (cats.some(c => c.name === '일상') ? '일상' : cats[0].name);
@@ -887,17 +1322,12 @@ function changeSelectedLifeNoteCategory(id, nextTag) {
   const prevTag = safeNormalizeLifeTag(note.tag);
   const prevBody = note.body || '';
   const normNext = safeNormalizeLifeTag(nextTag);
-  lifeCategoryPickerOpen = false;
-  if (prevTag === normNext) {
-    renderAll();
-    return;
-  }
+  if (prevTag === normNext) return;
 
   const prevSchema = getLifeSchema(prevTag);
   const nextSchema = getLifeSchema(normNext);
   const data = parseLifeNoteData(prevTag, note.body);
 
-  // Carry over main body text if the target category's main section is currently empty
   if (prevSchema.primarySection !== nextSchema.primarySection) {
     const prevMain = (data[prevSchema.primarySection] || '').trim();
     const nextMain = (data[nextSchema.primarySection] || '').trim();
@@ -912,7 +1342,7 @@ function changeSelectedLifeNoteCategory(id, nextTag) {
   saveState(`[${normNext}] 양식으로 변경되었습니다`);
   renderAll();
   scheduleDebouncedSync(`life::${id}`, () => pushLifeNoteUpdate(note, false), 300);
-  pushLifeNoteBodyUndo(note, `기록 [${note.title}] 분류 [${normNext}] 변경`, prevTag, prevBody);
+  pushLifeNoteBodyUndo(note, `기록 [${note.title}] 양식 [${normNext}] 변경`, prevTag, prevBody);
 }
 
 function updateLifeField(id, fieldKey, val) {
@@ -1019,26 +1449,6 @@ function formatLifePriceField(id, fieldKey, inputEl) {
 function setLifeMonthFilter(ym) {
   state.lifeMonthFilter = ym || '전체';
   if (typeof scrollResetKeys !== 'undefined') scrollResetKeys.add('life-notes-grid');
-  renderAll();
-}
-
-function setLifeNoteFilter(tag) {
-  state.lifeNoteFilter = tag;
-  lifeCategoryPickerOpen = false;
-  if (typeof scrollResetKeys !== 'undefined') scrollResetKeys.add('life-notes-grid');
-  // Auto-select first note matching the chosen category so right editor switches template immediately
-  const normFilter = tag === '전체' ? '전체' : safeNormalizeLifeTag(tag);
-  const matched = state.lifeNotes.filter(n => {
-    if (normFilter !== '전체' && safeNormalizeLifeTag(n.tag) !== normFilter) return false;
-    if (state.lifeMonthFilter && state.lifeMonthFilter !== '전체') {
-      if (!n.date || !n.date.startsWith(state.lifeMonthFilter)) return false;
-    }
-    return true;
-  });
-  if (matched.length > 0 && !matched.some(n => n.id === state.selectedLifeNoteId)) {
-    state.selectedLifeNoteId = matched[0].id;
-  }
-  saveState();
   renderAll();
 }
 
@@ -1251,13 +1661,25 @@ function updateDailyLog(dayIdx, val) {
 async function archiveWeeklySettlement() {
   const days = ['일', '월', '화', '수', '목', '금', '토'];
   const title = getMonthWeekLabel(TODAY_STR);
+  const weeklyProjName = `${TODAY_YEAR} 주간결산`;
 
   const prevTrackers = deepClone(state.lifeTrackers);
   const prevDailyLogs = deepClone(safeNormalizeDailyLogs(state.dailyLogs));
+  const prevProjects = deepClone(safeNormalizeLifeProjects(state.lifeProjects));
+  const prevProjMap = deepClone(safeNormalizeLifeNoteProjectMap(state.lifeNoteProjectMap));
   const prevSelectedNoteId = state.selectedLifeNoteId;
+  const prevSelectedProjId = state.selectedLifeProjectId;
 
   if (!state.lifeCategories.some(c => c.name === '주간결산')) {
     state.lifeCategories.push({ id: 'lc-7', name: '주간결산', color: 'pink' });
+  }
+
+  // Ensure `${TODAY_YEAR} 주간결산` project exists
+  state.lifeProjects = safeNormalizeLifeProjects(state.lifeProjects);
+  let weeklyProj = state.lifeProjects.find(p => p.name === weeklyProjName);
+  if (!weeklyProj) {
+    weeklyProj = { id: `lp-weekly-${TODAY_YEAR}`, name: weeklyProjName };
+    state.lifeProjects.unshift(weeklyProj);
   }
 
   const goalText = state.weeklyGoalTags.length > 0
@@ -1303,12 +1725,16 @@ async function archiveWeeklySettlement() {
   };
 
   const applySettlementLocal = () => {
+    state.lifeProjects = safeNormalizeLifeProjects(state.lifeProjects);
+    if (!state.lifeProjects.some(p => p.id === weeklyProj.id)) {
+      state.lifeProjects.unshift(deepClone(weeklyProj));
+    }
     if (!state.lifeNotes.some(n => n.id === newNote.id)) {
       state.lifeNotes.unshift(newNote);
     }
+    setLifeNoteProjectMapping(newNote, weeklyProj.id);
+    state.selectedLifeProjectId = weeklyProj.id;
     state.selectedLifeNoteId = newNote.id;
-    state.lifeNoteFilter = '전체';
-    lifeCategoryPickerOpen = false;
     state.lifeTrackers.forEach(tr => {
       tr.days = [false, false, false, false, false, false, false];
     });
@@ -1325,13 +1751,21 @@ async function archiveWeeklySettlement() {
       state.lifeNotes = state.lifeNotes.filter(n => n.id !== newNote.id);
       state.lifeTrackers = deepClone(prevTrackers);
       state.dailyLogs = deepClone(prevDailyLogs);
+      state.lifeProjects = deepClone(prevProjects);
+      state.lifeNoteProjectMap = deepClone(prevProjMap);
       state.selectedLifeNoteId = prevSelectedNoteId;
+      state.selectedLifeProjectId = prevSelectedProjId;
       saveState();
       renderAll();
 
       if (isLiveMode()) {
         const tasks = [
-          callGasApi('saveAuxState', { lifeTrackers: state.lifeTrackers, dailyLogs: state.dailyLogs })
+          callGasApi('saveAuxState', {
+            lifeTrackers: state.lifeTrackers,
+            dailyLogs: state.dailyLogs,
+            lifeProjects: state.lifeProjects,
+            lifeNoteProjectMap: state.lifeNoteProjectMap,
+          })
         ];
         if (!String(newNote.id).startsWith('temp-')) {
           tasks.push(callGasApi('deleteLifeNote', { id: newNote.id, notionPageId: newNote.notionPageId || newNote.id }));
@@ -1344,20 +1778,27 @@ async function archiveWeeklySettlement() {
       if (isLiveMode()) {
         const [res] = await Promise.all([
           callGasApi('createLifeNote', newNote),
-          callGasApi('saveAuxState', { lifeTrackers: state.lifeTrackers, dailyLogs: state.dailyLogs }),
+          callGasApi('saveAuxState', {
+            lifeTrackers: state.lifeTrackers,
+            dailyLogs: state.dailyLogs,
+            lifeProjects: state.lifeProjects,
+            lifeNoteProjectMap: state.lifeNoteProjectMap,
+          }),
         ]);
         if (res?.note) {
           const oldId = newNote.id;
           Object.assign(newNote, res.note);
           if (state.selectedLifeNoteId === oldId) state.selectedLifeNoteId = newNote.id;
+          migrateLifeNoteProjectId(oldId, newNote);
           saveState();
+          syncAuxStateDebounced();
           renderAll();
         }
       }
     },
   });
 
-  showToast(`[${title}] 저장 및 루틴·하루 기록 초기화 완료`, {
+  showToast(`[${weeklyProjName}]에 ${title} 저장 완료`, {
     duration: 5200,
     actionLabel: '실행 취소',
     onAction: () => undoByEntryId(entryId),
@@ -1367,12 +1808,20 @@ async function archiveWeeklySettlement() {
     try {
       const [res] = await Promise.all([
         callGasApi('createLifeNote', newNote),
-        callGasApi('saveAuxState', { lifeTrackers: state.lifeTrackers, dailyLogs: state.dailyLogs }),
+        callGasApi('saveAuxState', {
+          lifeTrackers: state.lifeTrackers,
+          dailyLogs: state.dailyLogs,
+          lifeProjects: state.lifeProjects,
+          lifeNoteProjectMap: state.lifeNoteProjectMap,
+        }),
       ]);
       if (res?.note) {
         const oldId = newNote.id;
         Object.assign(newNote, res.note);
         if (state.selectedLifeNoteId === oldId) state.selectedLifeNoteId = newNote.id;
+        if (migrateLifeNoteProjectId(oldId, newNote)) {
+          syncAuxStateDebounced();
+        }
         saveState();
         renderAll();
       }
@@ -1383,9 +1832,6 @@ async function archiveWeeklySettlement() {
 }
 
 function selectLifeNote(id) {
-  if (state.selectedLifeNoteId !== id) {
-    lifeCategoryPickerOpen = false;
-  }
   state.selectedLifeNoteId = id;
   saveState();
   renderAll();
@@ -1408,10 +1854,15 @@ async function addQuickLifeNote(e) {
   const title = titleInput.value.trim();
   if (!title) return;
 
-  const activeFilter = state.lifeNoteFilter === '전체' ? '전체' : safeNormalizeLifeTag(state.lifeNoteFilter);
-  const tag = activeFilter !== '전체'
-    ? activeFilter
-    : (lifeQuickAddTagOverride || (state.lifeCategories.some(c => c.name === '일상') ? '일상' : (state.lifeCategories[0]?.name || '일상')));
+  const cats = state.lifeCategories || [];
+  const tag = (lifeQuickAddTagOverride && cats.some(c => c.name === lifeQuickAddTagOverride))
+    ? lifeQuickAddTagOverride
+    : (cats.some(c => c.name === '일상') ? '일상' : (cats[0]?.name || '일상'));
+
+  const selProjId = typeof state.selectedLifeProjectId === 'string' ? state.selectedLifeProjectId : '';
+  const assignProjId = (selProjId && selProjId !== '__UNASSIGNED__' && safeNormalizeLifeProjects(state.lifeProjects).some(p => p.id === selProjId))
+    ? selProjId
+    : '';
 
   const newNote = {
     id: 'temp-ln-' + Date.now(),
@@ -1423,9 +1874,12 @@ async function addQuickLifeNote(e) {
     body: ''
   };
   state.lifeNotes.unshift(newNote);
+  if (assignProjId) {
+    setLifeNoteProjectMapping(newNote, assignProjId);
+  }
   state.selectedLifeNoteId = newNote.id;
-  lifeCategoryPickerOpen = false;
   saveState(`[${tag}] 새 기록이 추가됨`);
+  if (assignProjId) syncAuxStateDebounced();
   renderAll();
 
   if (isLiveMode()) {
@@ -1446,6 +1900,9 @@ async function addQuickLifeNote(e) {
           newNote.resolvedPhotoUrl = res.note.resolvedPhotoUrl;
         }
         if (state.selectedLifeNoteId === oldId) state.selectedLifeNoteId = newNote.id;
+        if (migrateLifeNoteProjectId(oldId, newNote)) {
+          syncAuxStateDebounced();
+        }
         saveState();
         renderAll();
         if (wasEditedLocally) {
@@ -1502,7 +1959,6 @@ async function saveToastLifeNoteDetail(id) {
   const schema = getLifeSchema(normTag);
   const data = parseLifeNoteData(normTag, note.body);
 
-  // Sync top inputs & textareas
   (schema.topRows || []).forEach(r => {
     if (r.type === 'pair') {
       const e1 = document.getElementById(`ln-field-${r.key1}`);
@@ -1513,7 +1969,6 @@ async function saveToastLifeNoteDetail(id) {
       const el = document.getElementById(`ln-field-${r.key}`);
       if (el) data[r.key] = el.value;
     } else if (r.type === 'hashtags') {
-      // Also flush any pending un-entered hashtag in input
       const hInp = document.getElementById('ln-hash-input');
       if (hInp && hInp.value.trim()) {
         const tags = parseHashtagList(data[r.key]);
@@ -1526,7 +1981,6 @@ async function saveToastLifeNoteDetail(id) {
     }
   });
 
-  // Sync bottom sections
   (schema.sections || []).forEach(sec => {
     const el = document.getElementById(`ln-sec-${sec.key}`);
     if (el) data[sec.key] = el.value;
@@ -1559,6 +2013,7 @@ async function deleteSelectedLifeNote(id) {
   const idx = state.lifeNotes.findIndex(x => x.id === id);
   if (idx === -1) return;
   const savedTarget = deepClone(state.lifeNotes[idx]);
+  const savedProjId = getLifeNoteProjectId(savedTarget);
   let currentRef = savedTarget;
   const deleteKey = `lnote-del::${savedTarget.id}::${Date.now()}`;
 
@@ -1572,11 +2027,12 @@ async function deleteSelectedLifeNote(id) {
 
   const applyLocalDelete = () => {
     state.lifeNotes = state.lifeNotes.filter(x => x.id !== currentRef.id);
+    setLifeNoteProjectMapping(currentRef, '');
     if (state.selectedLifeNoteId === currentRef.id) {
       state.selectedLifeNoteId = state.lifeNotes[0]?.id || null;
     }
-    lifeCategoryPickerOpen = false;
     saveState();
+    if (savedProjId) syncAuxStateDebounced();
     renderAll();
   };
 
@@ -1591,9 +2047,11 @@ async function deleteSelectedLifeNote(id) {
       if (!state.lifeNotes.some(x => x.id === restored.id)) {
         state.lifeNotes.splice(Math.min(idx, state.lifeNotes.length), 0, restored);
       }
+      if (savedProjId) setLifeNoteProjectMapping(restored, savedProjId);
       state.selectedLifeNoteId = restored.id;
       currentRef = restored;
       saveState();
+      if (savedProjId) syncAuxStateDebounced();
       renderAll();
 
       if (isLiveMode() && !canceled && pendingRec && pendingRec.committed) {
@@ -1602,6 +2060,9 @@ async function deleteSelectedLifeNote(id) {
           const oldId = restored.id;
           Object.assign(restored, res.note);
           if (state.selectedLifeNoteId === oldId) state.selectedLifeNoteId = restored.id;
+          if (migrateLifeNoteProjectId(oldId, restored)) {
+            syncAuxStateDebounced();
+          }
           saveState();
           renderAll();
         }
