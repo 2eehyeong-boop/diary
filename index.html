@@ -99,6 +99,15 @@
         </nav>
 
         <div class="flex flex-col gap-1 pointer-events-auto">
+          <!-- Undo History Flag (Ctrl+Z) -->
+          <button type="button" id="btn-undo-flag" onclick="performUndo()" title="실행 취소 (Ctrl+Z)"
+            class="index-flag-inactive h-7 rounded-r-md bg-[#F2EFE8] hover:bg-[#FCFBF7] border border-l-0 border-[#D8D3C8] text-[#6B6760] hover:text-[#1E2D5A] flex items-center justify-center cursor-pointer relative opacity-45">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a5 5 0 015 5v2M3 10l4-4m-4 4l4 4" />
+            </svg>
+            <span id="undo-count-badge" class="hidden absolute -top-1 right-0.5 min-w-[13px] h-[13px] px-0.5 rounded-full bg-[#1E2D5A] text-white text-[8px] font-bold leading-none items-center justify-center"></span>
+          </button>
+
           <!-- Manual Cloud Sync Flag -->
           <button type="button" id="btn-sync-flag" onclick="manualCloudSync()" title="구글 캘린더 · 노션 새로고침"
             class="index-flag-inactive h-8 rounded-r-md bg-[#F2EFE8] hover:bg-[#FCFBF7] border border-l-0 border-[#D8D3C8] text-[#5E5A53] hover:text-[#1E2D5A] flex flex-col items-center justify-center gap-0.5 cursor-pointer relative">

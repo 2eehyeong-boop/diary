@@ -374,46 +374,57 @@ async function handleCalDateDrop(e, targetDateStr) {
   if (!ev || ev.date === targetDateStr) return;
   if (Boolean(ev.readOnly) || READONLY_CAL_CATEGORIES.includes(ev.category)) return;
 
-  ev.date = targetDateStr;
-  state.selectedCalendarDate = targetDateStr;
-
+  const prevDate = ev.date;
   let linkedProject = null;
   let linkedTask = null;
   if (ev.workProjectId) {
     linkedProject = (state.workProjects || []).find(p => p.id === ev.workProjectId);
-    if (linkedProject) linkedProject.targetDate = targetDateStr;
   } else if (ev.workTaskId) {
     linkedTask = (state.workTasks || []).find(t => t.id === ev.workTaskId);
-    if (linkedTask) linkedTask.dueDate = targetDateStr;
   }
 
-  saveState(`일정을 ${targetDateStr}로 이동했습니다`);
-  renderAll();
+  const applyMoveDate = async (dateVal) => {
+    ev.date = dateVal;
+    state.selectedCalendarDate = dateVal;
+    if (linkedProject) linkedProject.targetDate = dateVal;
+    if (linkedTask) linkedTask.dueDate = dateVal;
+    saveState();
+    renderAll();
 
-  if (isLiveMode()) {
-    try {
-      if (linkedProject) {
-        await pushWorkProjectUpsert(linkedProject);
-      } else if (linkedTask) {
-        await pushWorkTaskUpdate(linkedTask);
-      } else if (ev.gcalEventId) {
-        await callGasApi('updateCalendarEvent', {
-          calendarId: ev.calendarId,
-          gcalEventId: ev.gcalEventId,
-          category: ev.category,
-          date: ev.date,
-          isAllDay: !ev.startTime,
-          startTime: ev.startTime || '',
-          endTime: ev.endTime || '',
-          title: ev.title,
-          description: ev.description || '',
-          done: ev.done,
-        });
+    if (isLiveMode()) {
+      try {
+        if (linkedProject) {
+          await pushWorkProjectUpsert(linkedProject);
+        } else if (linkedTask) {
+          await pushWorkTaskUpdate(linkedTask);
+        } else if (ev.gcalEventId) {
+          await callGasApi('updateCalendarEvent', {
+            calendarId: ev.calendarId,
+            gcalEventId: ev.gcalEventId,
+            category: ev.category,
+            date: ev.date,
+            isAllDay: !ev.startTime,
+            startTime: ev.startTime || '',
+            endTime: ev.endTime || '',
+            title: ev.title,
+            description: ev.description || '',
+            done: ev.done,
+          });
+        }
+      } catch (err) {
+        showToast('일정 이동 동기화 실패: ' + err.message, true);
       }
-    } catch (err) {
-      showToast('일정 이동 동기화 실패: ' + err.message, true);
     }
-  }
+  };
+
+  pushUndoEntry({
+    label: `일정 [${ev.title}] 이동 (${prevDate.slice(5)} → ${targetDateStr.slice(5)})`,
+    undo: () => applyMoveDate(prevDate),
+    redo: () => applyMoveDate(targetDateStr),
+  });
+
+  showToast(`일정을 ${targetDateStr}로 이동했습니다`);
+  await applyMoveDate(targetDateStr);
 }
 
 function toggleCalendarAddLessonFields() {
@@ -583,33 +594,43 @@ async function addCalendarEventDocked(e, dateStr) {
 async function toggleCalendarEventDone(id) {
   const ev = state.events.find(x => x.id === id);
   if (!ev) return;
-  ev.done = !ev.done;
+  const prevDone = Boolean(ev.done);
+  const nextDone = !prevDone;
+  const linkedTask = ev.workTaskId ? state.workTasks.find(t => t.id === ev.workTaskId) : null;
+  const prevTaskStatus = linkedTask ? linkedTask.status : null;
+  const nextTaskStatus = nextDone ? '완료' : '진행 중';
 
-  let linkedTask = null;
-  if (ev.workTaskId) {
-    linkedTask = state.workTasks.find(t => t.id === ev.workTaskId);
-    if (linkedTask) linkedTask.status = ev.done ? '완료' : '진행 중';
-  }
+  const applyDone = async (doneVal, taskSt) => {
+    ev.done = doneVal;
+    if (linkedTask && taskSt) linkedTask.status = taskSt;
+    saveState();
+    renderAll();
 
-  saveState();
-  renderAll();
-
-  if (isLiveMode()) {
-    try {
-      if (linkedTask) {
-        await pushWorkTaskUpdate(linkedTask);
-      } else if (ev.gcalEventId) {
-        await callGasApi('updateCalendarEvent', {
-          calendarId: ev.calendarId,
-          gcalEventId: ev.gcalEventId,
-          category: ev.category,
-          done: ev.done
-        });
+    if (isLiveMode()) {
+      try {
+        if (linkedTask) {
+          await pushWorkTaskUpdate(linkedTask);
+        } else if (ev.gcalEventId) {
+          await callGasApi('updateCalendarEvent', {
+            calendarId: ev.calendarId,
+            gcalEventId: ev.gcalEventId,
+            category: ev.category,
+            done: ev.done
+          });
+        }
+      } catch (err) {
+        showToast('완료 상태 동기화 실패: ' + err.message, true);
       }
-    } catch (err) {
-      showToast('완료 상태 동기화 실패: ' + err.message, true);
     }
-  }
+  };
+
+  pushUndoEntry({
+    label: `일정 [${ev.title}] ${nextDone ? '완료' : '완료 해제'}`,
+    undo: () => applyDone(prevDone, prevTaskStatus),
+    redo: () => applyDone(nextDone, nextTaskStatus),
+  });
+
+  await applyDone(nextDone, nextTaskStatus);
 }
 
 function startEditCalendarEvent(id) {
@@ -635,153 +656,265 @@ async function saveEditCalendarEvent(id) {
   const nextTitle = titleEl ? titleEl.value.trim() : '';
   if (!nextTitle) return;
 
-  const prevCat = ev.category;
-  const prevCalId = ev.calendarId;
-  const prevGcalEventId = ev.gcalEventId;
-  const nextCat = (catEl && WRITABLE_CAL_CATEGORIES.includes(catEl.value)) ? catEl.value : prevCat;
-  const isCategoryChanged = nextCat !== prevCat;
+  const prevSnapshot = deepClone(ev);
+  const foundProjRef = ev.workProjectId ? (state.workProjects || []).find(p => p.id === ev.workProjectId) : null;
+  const foundTaskRef = ev.workTaskId ? (state.workTasks || []).find(t => t.id === ev.workTaskId) : null;
+  const prevProjSnap = foundProjRef ? deepClone(foundProjRef) : null;
+  const prevTaskSnap = foundTaskRef ? deepClone(foundTaskRef) : null;
 
+  const nextCat = (catEl && WRITABLE_CAL_CATEGORIES.includes(catEl.value)) ? catEl.value : prevSnapshot.category;
   const isAllDay = allDayEl ? allDayEl.checked : !ev.startTime;
   const nextStart = isAllDay ? '' : normalizeTimeInput(startEl?.value, '09:00');
   const nextEnd = isAllDay ? '' : normalizeTimeInput(endEl?.value, addMinutesToTimeStr(nextStart, 50));
   const nextDesc = descEl ? descEl.value.trim() : (ev.description || '');
 
-  ev.category = nextCat;
-  ev.gcal = CATEGORY_TO_GCAL[nextCat] || '기본';
-  ev.title = nextTitle;
-  ev.startTime = nextStart;
-  ev.endTime = nextEnd;
-  ev.description = nextDesc;
-
+  const nextSnapshot = {
+    ...prevSnapshot,
+    category: nextCat,
+    gcal: CATEGORY_TO_GCAL[nextCat] || '기본',
+    title: nextTitle,
+    startTime: nextStart,
+    endTime: nextEnd,
+    description: nextDesc,
+  };
   if (nextCat === '수업·면학') {
     const parsed = parseLessonTitle(nextTitle);
-    ev.subject = parsed.subject;
-    ev.className = parsed.className;
-    ev.isStudyHall = parsed.isStudyHall;
-    ev.isExam = parsed.isExam;
+    nextSnapshot.subject = parsed.subject;
+    nextSnapshot.className = parsed.className;
+    nextSnapshot.isStudyHall = parsed.isStudyHall;
+    nextSnapshot.isExam = parsed.isExam;
   } else {
-    delete ev.subject;
-    delete ev.className;
-    delete ev.isStudyHall;
-    delete ev.isExam;
+    delete nextSnapshot.subject;
+    delete nextSnapshot.className;
+    delete nextSnapshot.isStudyHall;
+    delete nextSnapshot.isExam;
   }
 
-  let linkedProject = null;
-  let detachProject = null;
-  let linkedTask = null;
-  let detachTask = null;
+  const applyEventSnapshot = async (snap, restoreLinkedFromPrev = false) => {
+    const fromCat = ev.category;
+    const fromCalId = ev.calendarId;
+    const fromGcalEventId = ev.gcalEventId;
+    const catChanged = snap.category !== fromCat;
+    const snapAllDay = !snap.startTime;
 
-  if (ev.workProjectId) {
-    const foundProj = (state.workProjects || []).find(p => p.id === ev.workProjectId);
-    if (foundProj) {
-      if (nextCat === '업무') {
-        linkedProject = foundProj;
-        linkedProject.name = ev.title;
-        linkedProject.memo = ev.description;
+    ev.category = snap.category;
+    ev.gcal = CATEGORY_TO_GCAL[snap.category] || '기본';
+    ev.title = snap.title;
+    ev.startTime = snap.startTime || '';
+    ev.endTime = snap.endTime || '';
+    ev.description = snap.description || '';
+
+    if (snap.category === '수업·면학') {
+      const parsed = parseLessonTitle(snap.title);
+      ev.subject = parsed.subject;
+      ev.className = parsed.className;
+      ev.isStudyHall = parsed.isStudyHall;
+      ev.isExam = parsed.isExam;
+    } else {
+      delete ev.subject;
+      delete ev.className;
+      delete ev.isStudyHall;
+      delete ev.isExam;
+    }
+
+    let linkedProject = null;
+    let detachProject = null;
+    let linkedTask = null;
+    let detachTask = null;
+
+    if (foundProjRef) {
+      if (snap.category === '업무') {
+        linkedProject = foundProjRef;
+        ev.workProjectId = foundProjRef.id;
+        linkedProject.name = restoreLinkedFromPrev && prevProjSnap ? prevProjSnap.name : ev.title;
+        linkedProject.memo = restoreLinkedFromPrev && prevProjSnap ? prevProjSnap.memo : ev.description;
+        linkedProject.targetDate = ev.date;
       } else {
-        detachProject = foundProj;
+        detachProject = foundProjRef;
         detachProject.targetDate = '';
         detachProject.gcalEventId = '';
         delete ev.workProjectId;
       }
-    }
-  } else if (ev.workTaskId) {
-    const foundTask = (state.workTasks || []).find(t => t.id === ev.workTaskId);
-    if (foundTask) {
-      if (nextCat === '업무') {
-        linkedTask = foundTask;
-        linkedTask.title = ev.title;
-        linkedTask.memo = ev.description;
+    } else if (foundTaskRef) {
+      if (snap.category === '업무') {
+        linkedTask = foundTaskRef;
+        ev.workTaskId = foundTaskRef.id;
+        linkedTask.title = restoreLinkedFromPrev && prevTaskSnap ? prevTaskSnap.title : ev.title;
+        linkedTask.memo = restoreLinkedFromPrev && prevTaskSnap ? prevTaskSnap.memo : ev.description;
+        linkedTask.syncCalendar = true;
       } else {
-        detachTask = foundTask;
+        detachTask = foundTaskRef;
         detachTask.syncCalendar = false;
         detachTask.gcalEventId = '';
         delete ev.workTaskId;
       }
     }
-  }
 
-  state.editingCalendarEventId = null;
-  saveState(isCategoryChanged ? `일정 속성이 [${nextCat}]로 변경되었습니다` : '일정이 수정되었습니다');
-  renderAll();
+    state.editingCalendarEventId = null;
+    saveState();
+    renderAll();
 
-  if (isLiveMode()) {
-    try {
-      if (linkedProject && !isCategoryChanged) {
-        await pushWorkProjectUpsert(linkedProject);
-      } else if (linkedTask && !isCategoryChanged && isAllDay) {
-        await pushWorkTaskUpdate(linkedTask);
-      } else if (prevGcalEventId) {
-        const res = await callGasApi('updateCalendarEvent', {
-          calendarId: prevCalId,
-          gcalEventId: prevGcalEventId,
-          category: prevCat,
-          targetCategory: nextCat,
-          date: ev.date,
-          isAllDay,
-          startTime: nextStart,
-          endTime: nextEnd,
-          title: ev.title,
-          description: ev.description,
-          done: ev.done
-        });
-        if (res?.moved && res.movedEvent) {
-          Object.assign(ev, res.movedEvent);
-          saveState();
-          renderAll();
+    if (isLiveMode()) {
+      try {
+        if (linkedProject && !catChanged) {
+          await pushWorkProjectUpsert(linkedProject);
+        } else if (linkedTask && !catChanged && snapAllDay) {
+          await pushWorkTaskUpdate(linkedTask);
+        } else if (fromGcalEventId) {
+          const res = await callGasApi('updateCalendarEvent', {
+            calendarId: fromCalId,
+            gcalEventId: fromGcalEventId,
+            category: fromCat,
+            targetCategory: snap.category,
+            date: ev.date,
+            isAllDay: snapAllDay,
+            startTime: ev.startTime,
+            endTime: ev.endTime,
+            title: ev.title,
+            description: ev.description,
+            done: ev.done
+          });
+          if (res?.moved && res.movedEvent) {
+            Object.assign(ev, res.movedEvent);
+            if (linkedProject) linkedProject.gcalEventId = ev.gcalEventId || '';
+            if (linkedTask) linkedTask.gcalEventId = ev.gcalEventId || '';
+            saveState();
+            renderAll();
+          }
+          if (detachProject) {
+            await pushWorkProjectUpsert(detachProject);
+          } else if (detachTask) {
+            await pushWorkTaskUpdate(detachTask);
+          } else if (linkedProject && catChanged) {
+            await pushWorkProjectUpsert(linkedProject);
+          } else if (linkedTask && catChanged) {
+            await pushWorkTaskUpdate(linkedTask);
+          }
         }
-        if (detachProject) {
-          await pushWorkProjectUpsert(detachProject);
-        } else if (detachTask) {
-          await pushWorkTaskUpdate(detachTask);
-        }
+      } catch (err) {
+        showToast('일정 수정 동기화 실패: ' + err.message, true);
       }
-    } catch (err) {
-      showToast('일정 수정 동기화 실패: ' + err.message, true);
     }
-  }
+  };
+
+  pushUndoEntry({
+    label: `일정 [${nextTitle}] 수정`,
+    undo: () => applyEventSnapshot(prevSnapshot, true),
+    redo: () => applyEventSnapshot(nextSnapshot, false),
+  });
+
+  showToast(nextCat !== prevSnapshot.category ? `일정 속성이 [${nextCat}]로 변경되었습니다` : '일정이 수정되었습니다');
+  await applyEventSnapshot(nextSnapshot, false);
 }
 
 async function deleteCalendarEventDocked(id) {
-  const target = state.events.find(x => x.id === id);
-  if (!target) return;
+  const idx = state.events.findIndex(x => x.id === id);
+  if (idx === -1) return;
+  const target = state.events[idx];
+  const savedTarget = deepClone(target);
 
-  let linkedProject = null;
-  let linkedTask = null;
-  if (target.workProjectId) {
-    linkedProject = (state.workProjects || []).find(p => p.id === target.workProjectId);
+  const linkedProject = target.workProjectId
+    ? (state.workProjects || []).find(p => p.id === target.workProjectId)
+    : null;
+  const linkedTask = target.workTaskId
+    ? (state.workTasks || []).find(t => t.id === target.workTaskId)
+    : null;
+  const prevProjDate = linkedProject ? linkedProject.targetDate : '';
+  const prevProjGcal = linkedProject ? linkedProject.gcalEventId : '';
+  const prevTaskSync = linkedTask ? Boolean(linkedTask.syncCalendar) : false;
+  const prevTaskGcal = linkedTask ? linkedTask.gcalEventId : '';
+
+  const deleteKey = `cal-del::${savedTarget.id}::${Date.now()}`;
+  let currentRef = savedTarget;
+
+  const commitServerDelete = async () => {
+    if (!isLiveMode()) return;
+    if (currentRef.gcalEventId) {
+      await callGasApi('deleteCalendarEvent', {
+        calendarId: currentRef.calendarId,
+        gcalEventId: currentRef.gcalEventId,
+        category: currentRef.category
+      });
+    }
+    if (linkedProject) {
+      await pushWorkProjectUpsert(linkedProject);
+    } else if (linkedTask) {
+      await pushWorkTaskUpdate(linkedTask);
+    }
+  };
+
+  const applyLocalDelete = () => {
     if (linkedProject) {
       linkedProject.targetDate = '';
       linkedProject.gcalEventId = '';
     }
-  } else if (target.workTaskId) {
-    linkedTask = (state.workTasks || []).find(t => t.id === target.workTaskId);
     if (linkedTask) {
       linkedTask.syncCalendar = false;
       linkedTask.gcalEventId = '';
     }
-  }
-  state.events = state.events.filter(x => x.id !== id);
-  if (state.editingCalendarEventId === id) state.editingCalendarEventId = null;
-  saveState('일정이 삭제되었습니다');
-  renderAll();
+    state.events = state.events.filter(x => x.id !== currentRef.id);
+    if (state.editingCalendarEventId === currentRef.id) state.editingCalendarEventId = null;
+    saveState();
+    renderAll();
+  };
 
-  if (isLiveMode()) {
-    try {
-      if (target.gcalEventId) {
-        await callGasApi('deleteCalendarEvent', {
-          calendarId: target.calendarId,
-          gcalEventId: target.gcalEventId,
-          category: target.category
-        });
-      }
+  applyLocalDelete();
+  let pendingRec = isLiveMode() ? scheduleDelayedDelete(deleteKey, commitServerDelete) : null;
+
+  const entryId = pushUndoEntry({
+    label: `일정 [${savedTarget.title}] 삭제`,
+    undo: async () => {
+      const canceled = cancelDelayedDelete(deleteKey);
+      const restored = deepClone(currentRef);
       if (linkedProject) {
-        await pushWorkProjectUpsert(linkedProject);
-      } else if (linkedTask) {
-        await pushWorkTaskUpdate(linkedTask);
+        linkedProject.targetDate = prevProjDate;
+        linkedProject.gcalEventId = canceled ? prevProjGcal : '';
       }
-    } catch (err) {
-      showToast('일정 삭제 동기화 실패: ' + err.message, true);
-    }
-  }
+      if (linkedTask) {
+        linkedTask.syncCalendar = prevTaskSync;
+        linkedTask.gcalEventId = canceled ? prevTaskGcal : '';
+      }
+      if (!state.events.some(x => x.id === restored.id)) {
+        state.events.splice(Math.min(idx, state.events.length), 0, restored);
+      }
+      currentRef = restored;
+      saveState();
+      renderAll();
+
+      // Already deleted on server (>5s elapsed): recreate cleanly
+      if (isLiveMode() && !canceled && pendingRec && pendingRec.committed) {
+        if (linkedProject) {
+          await pushWorkProjectUpsert(linkedProject);
+        } else if (linkedTask) {
+          await pushWorkTaskUpdate(linkedTask);
+        } else {
+          const res = await callGasApi('createCalendarEvent', {
+            category: restored.category,
+            date: restored.date,
+            startTime: restored.startTime || '',
+            endTime: restored.endTime || '',
+            title: restored.title,
+            description: restored.description || '',
+            done: Boolean(restored.done),
+          });
+          const created = Array.isArray(res?.createdEvents) ? res.createdEvents[0] : res;
+          if (created) {
+            Object.assign(restored, created);
+            saveState();
+            renderAll();
+          }
+        }
+      }
+    },
+    redo: async () => {
+      applyLocalDelete();
+      pendingRec = isLiveMode() ? scheduleDelayedDelete(deleteKey, commitServerDelete, 100) : null;
+    },
+  });
+
+  showToast(`일정 [${savedTarget.title}] 삭제됨`, {
+    duration: 5200,
+    actionLabel: '실행 취소',
+    onAction: () => undoByEntryId(entryId),
+  });
 }

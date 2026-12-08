@@ -858,10 +858,34 @@ function cycleQuickLifeTag() {
   renderAll();
 }
 
+function pushLifeNoteBodyUndo(note, label, prevTag, prevBody, coalesceKey = null) {
+  const nextTag = note.tag;
+  const nextBody = note.body;
+  pushUndoEntry({
+    label,
+    coalesceKey,
+    undo: () => {
+      note.tag = prevTag;
+      note.body = prevBody;
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 400);
+    },
+    redo: () => {
+      note.tag = nextTag;
+      note.body = nextBody;
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 400);
+    },
+  });
+}
+
 function changeSelectedLifeNoteCategory(id, nextTag) {
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
   const prevTag = safeNormalizeLifeTag(note.tag);
+  const prevBody = note.body || '';
   const normNext = safeNormalizeLifeTag(nextTag);
   lifeCategoryPickerOpen = false;
   if (prevTag === normNext) {
@@ -888,22 +912,28 @@ function changeSelectedLifeNoteCategory(id, nextTag) {
   saveState(`[${normNext}] 양식으로 변경되었습니다`);
   renderAll();
   scheduleDebouncedSync(`life::${id}`, () => pushLifeNoteUpdate(note, false), 300);
+  pushLifeNoteBodyUndo(note, `기록 [${note.title}] 분류 [${normNext}] 변경`, prevTag, prevBody);
 }
 
 function updateLifeField(id, fieldKey, val) {
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
+  const prevTag = note.tag;
+  const prevBody = note.body || '';
   const normTag = safeNormalizeLifeTag(note.tag);
   const data = parseLifeNoteData(normTag, note.body);
   data[fieldKey] = val;
   note.body = serializeLifeNoteData(normTag, data);
   saveState();
   scheduleDebouncedSync(`life::${id}`, () => pushLifeNoteUpdate(note, false), 1100);
+  pushLifeNoteBodyUndo(note, `기록 [${note.title}] ${fieldKey} 수정`, prevTag, prevBody, `life-field::${id}::${fieldKey}`);
 }
 
 function setLifeFieldRating(id, ratingKey, score) {
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
+  const prevTag = note.tag;
+  const prevBody = note.body || '';
   const normTag = safeNormalizeLifeTag(note.tag);
   const data = parseLifeNoteData(normTag, note.body);
   const cur = parseInt(data[ratingKey], 10) || 0;
@@ -912,11 +942,14 @@ function setLifeFieldRating(id, ratingKey, score) {
   saveState();
   renderAll();
   scheduleDebouncedSync(`life::${id}`, () => pushLifeNoteUpdate(note, false), 600);
+  pushLifeNoteBodyUndo(note, `기록 [${note.title}] ${ratingKey} 변경`, prevTag, prevBody);
 }
 
 function toggleLifeGenreChip(id, fieldKey, genre) {
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
+  const prevTag = note.tag;
+  const prevBody = note.body || '';
   const normTag = safeNormalizeLifeTag(note.tag);
   const data = parseLifeNoteData(normTag, note.body);
   data[fieldKey] = data[fieldKey] === genre ? '' : genre;
@@ -924,6 +957,7 @@ function toggleLifeGenreChip(id, fieldKey, genre) {
   saveState();
   renderAll();
   scheduleDebouncedSync(`life::${id}`, () => pushLifeNoteUpdate(note, false), 600);
+  pushLifeNoteBodyUndo(note, `기록 [${note.title}] 장르 변경`, prevTag, prevBody);
 }
 
 function handleLifeHashtagKey(e, id, fieldKey) {
@@ -933,6 +967,8 @@ function handleLifeHashtagKey(e, id, fieldKey) {
   if (!raw) return;
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
+  const prevTag = note.tag;
+  const prevBody = note.body || '';
   const normTag = safeNormalizeLifeTag(note.tag);
   const data = parseLifeNoteData(normTag, note.body);
   const tags = parseHashtagList(data[fieldKey]);
@@ -946,11 +982,14 @@ function handleLifeHashtagKey(e, id, fieldKey) {
   renderAll();
   requestAnimationFrame(() => document.getElementById('ln-hash-input')?.focus());
   scheduleDebouncedSync(`life::${id}`, () => pushLifeNoteUpdate(note, false), 700);
+  pushLifeNoteBodyUndo(note, `기록 [${note.title}] 키워드 추가`, prevTag, prevBody);
 }
 
 function removeLifeHashtag(id, fieldKey, tagIdx) {
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
+  const prevTag = note.tag;
+  const prevBody = note.body || '';
   const normTag = safeNormalizeLifeTag(note.tag);
   const data = parseLifeNoteData(normTag, note.body);
   const tags = parseHashtagList(data[fieldKey]);
@@ -960,6 +999,7 @@ function removeLifeHashtag(id, fieldKey, tagIdx) {
   saveState();
   renderAll();
   scheduleDebouncedSync(`life::${id}`, () => pushLifeNoteUpdate(note, false), 700);
+  pushLifeNoteBodyUndo(note, `기록 [${note.title}] 키워드 삭제`, prevTag, prevBody);
 }
 
 function formatLifePriceField(id, fieldKey, inputEl) {
@@ -1003,27 +1043,65 @@ function setLifeNoteFilter(tag) {
 }
 
 function toggleLifeTracker(r, c) {
+  const prevTrackers = deepClone(state.lifeTrackers);
   state.lifeTrackers[r].days = normalizeTrackerDays(state.lifeTrackers[r].days);
   state.lifeTrackers[r].days[c] = !state.lifeTrackers[r].days[c];
+  const nextTrackers = deepClone(state.lifeTrackers);
   saveState();
   syncAuxStateDebounced();
   renderAll();
+
+  pushUndoEntry({
+    label: `루틴 [${state.lifeTrackers[r]?.name || ''}] 체크`,
+    undo: () => {
+      state.lifeTrackers = deepClone(prevTrackers);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state.lifeTrackers = deepClone(nextTrackers);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
 }
 
 function updateLifeTrackerName(rIdx, val) {
   const trimmed = String(val || '').trim();
   if (!trimmed) return;
+  const prevTrackers = deepClone(state.lifeTrackers);
   state.lifeTrackers[rIdx].name = trimmed;
+  const nextTrackers = deepClone(state.lifeTrackers);
   saveState('루틴 이름이 수정됨');
   syncAuxStateDebounced();
   renderAll();
+
+  pushUndoEntry({
+    label: `루틴 이름 [${trimmed}] 수정`,
+    undo: () => {
+      state.lifeTrackers = deepClone(prevTrackers);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state.lifeTrackers = deepClone(nextTrackers);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
 }
 
 function addLifeTracker() {
+  const prevTrackers = deepClone(state.lifeTrackers);
   state.lifeTrackers.push({
     name: '새 루틴',
     days: [false, false, false, false, false, false, false]
   });
+  const nextTrackers = deepClone(state.lifeTrackers);
   saveState('새 루틴이 추가됨');
   syncAuxStateDebounced();
   renderAll();
@@ -1039,13 +1117,49 @@ function addLifeTracker() {
       }
     }
   });
+
+  pushUndoEntry({
+    label: '새 루틴 추가',
+    undo: () => {
+      state.lifeTrackers = deepClone(prevTrackers);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state.lifeTrackers = deepClone(nextTrackers);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
 }
 
 function deleteLifeTracker(rIdx) {
+  const prevTrackers = deepClone(state.lifeTrackers);
+  const removedName = state.lifeTrackers[rIdx]?.name || '루틴';
   state.lifeTrackers.splice(rIdx, 1);
-  saveState('루틴이 삭제됨');
+  const nextTrackers = deepClone(state.lifeTrackers);
+  saveState();
   syncAuxStateDebounced();
   renderAll();
+
+  const entryId = pushUndoEntry({
+    label: `루틴 [${removedName}] 삭제`,
+    undo: () => {
+      state.lifeTrackers = deepClone(prevTrackers);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state.lifeTrackers = deepClone(nextTrackers);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
+  showToast(`루틴 [${removedName}] 삭제됨`, { actionLabel: '실행 취소', onAction: () => undoByEntryId(entryId) });
 }
 
 function handleWeeklyGoalTagKey(e) {
@@ -1053,32 +1167,94 @@ function handleWeeklyGoalTagKey(e) {
   e.preventDefault();
   const raw = e.target.value.trim().replace(/^#+/, '').trim();
   if (!raw) return;
+  const prevGoals = deepClone(state.weeklyGoalTags);
   state.weeklyGoalTags.push({ id: 'wg-' + Date.now(), text: raw });
+  const nextGoals = deepClone(state.weeklyGoalTags);
   saveState('주간 목표 블록이 추가됨');
   syncAuxStateDebounced();
   renderAll();
   requestAnimationFrame(() => {
     document.getElementById('weekly-goal-tag-input')?.focus();
   });
+
+  pushUndoEntry({
+    label: `주간 목표 [#${raw}] 추가`,
+    undo: () => {
+      state.weeklyGoalTags = deepClone(prevGoals);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state.weeklyGoalTags = deepClone(nextGoals);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
 }
 
 function deleteWeeklyGoalTag(id) {
+  const prevGoals = deepClone(state.weeklyGoalTags);
+  const removed = prevGoals.find(g => g.id === id);
   state.weeklyGoalTags = state.weeklyGoalTags.filter(g => g.id !== id);
-  saveState('주간 목표가 삭제됨');
+  const nextGoals = deepClone(state.weeklyGoalTags);
+  saveState();
   syncAuxStateDebounced();
   renderAll();
+
+  const entryId = pushUndoEntry({
+    label: `주간 목표 [#${removed?.text || ''}] 삭제`,
+    undo: () => {
+      state.weeklyGoalTags = deepClone(prevGoals);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state.weeklyGoalTags = deepClone(nextGoals);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
+  showToast('주간 목표가 삭제됨', { actionLabel: '실행 취소', onAction: () => undoByEntryId(entryId) });
 }
 
 function updateDailyLog(dayIdx, val) {
+  const days = ['일', '월', '화', '수', '목', '금', '토'];
   state.dailyLogs = safeNormalizeDailyLogs(state.dailyLogs);
+  const prevLogs = deepClone(state.dailyLogs);
   state.dailyLogs[dayIdx] = val;
+  const nextLogs = deepClone(state.dailyLogs);
   saveState();
   syncAuxStateDebounced();
+
+  pushUndoEntry({
+    label: `하루 기록(${days[dayIdx]}) 수정`,
+    coalesceKey: `daily-log::${dayIdx}`,
+    undo: () => {
+      state.dailyLogs = deepClone(prevLogs);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state.dailyLogs = deepClone(nextLogs);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
 }
 
 async function archiveWeeklySettlement() {
   const days = ['일', '월', '화', '수', '목', '금', '토'];
   const title = getMonthWeekLabel(TODAY_STR);
+
+  const prevTrackers = deepClone(state.lifeTrackers);
+  const prevDailyLogs = deepClone(safeNormalizeDailyLogs(state.dailyLogs));
+  const prevSelectedNoteId = state.selectedLifeNoteId;
 
   if (!state.lifeCategories.some(c => c.name === '주간결산')) {
     state.lifeCategories.push({ id: 'lc-7', name: '주간결산', color: 'pink' });
@@ -1126,17 +1302,66 @@ async function archiveWeeklySettlement() {
     body,
   };
 
-  state.lifeNotes.unshift(newNote);
-  state.selectedLifeNoteId = newNote.id;
-  state.lifeNoteFilter = '전체';
-  lifeCategoryPickerOpen = false;
-  state.lifeTrackers.forEach(tr => {
-    tr.days = [false, false, false, false, false, false, false];
-  });
-  state.dailyLogs = ['', '', '', '', '', '', ''];
+  const applySettlementLocal = () => {
+    if (!state.lifeNotes.some(n => n.id === newNote.id)) {
+      state.lifeNotes.unshift(newNote);
+    }
+    state.selectedLifeNoteId = newNote.id;
+    state.lifeNoteFilter = '전체';
+    lifeCategoryPickerOpen = false;
+    state.lifeTrackers.forEach(tr => {
+      tr.days = [false, false, false, false, false, false, false];
+    });
+    state.dailyLogs = ['', '', '', '', '', '', ''];
+    saveState();
+    renderAll();
+  };
 
-  saveState(`[${title}] 저장 및 루틴·하루 기록 초기화 완료`);
-  renderAll();
+  applySettlementLocal();
+
+  const entryId = pushUndoEntry({
+    label: `[${title}] 주간 결산`,
+    undo: async () => {
+      state.lifeNotes = state.lifeNotes.filter(n => n.id !== newNote.id);
+      state.lifeTrackers = deepClone(prevTrackers);
+      state.dailyLogs = deepClone(prevDailyLogs);
+      state.selectedLifeNoteId = prevSelectedNoteId;
+      saveState();
+      renderAll();
+
+      if (isLiveMode()) {
+        const tasks = [
+          callGasApi('saveAuxState', { lifeTrackers: state.lifeTrackers, dailyLogs: state.dailyLogs })
+        ];
+        if (!String(newNote.id).startsWith('temp-')) {
+          tasks.push(callGasApi('deleteLifeNote', { id: newNote.id, notionPageId: newNote.notionPageId || newNote.id }));
+        }
+        await Promise.all(tasks);
+      }
+    },
+    redo: async () => {
+      applySettlementLocal();
+      if (isLiveMode()) {
+        const [res] = await Promise.all([
+          callGasApi('createLifeNote', newNote),
+          callGasApi('saveAuxState', { lifeTrackers: state.lifeTrackers, dailyLogs: state.dailyLogs }),
+        ]);
+        if (res?.note) {
+          const oldId = newNote.id;
+          Object.assign(newNote, res.note);
+          if (state.selectedLifeNoteId === oldId) state.selectedLifeNoteId = newNote.id;
+          saveState();
+          renderAll();
+        }
+      }
+    },
+  });
+
+  showToast(`[${title}] 저장 및 루틴·하루 기록 초기화 완료`, {
+    duration: 5200,
+    actionLabel: '실행 취소',
+    onAction: () => undoByEntryId(entryId),
+  });
 
   if (isLiveMode()) {
     try {
@@ -1236,22 +1461,38 @@ async function addQuickLifeNote(e) {
 function updateSelectedLifeNoteField(id, field, value, shouldRender = false) {
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
+  const prevVal = note[field] ?? '';
+  const prevResolved = note.resolvedPhotoUrl ?? '';
+  let nextVal = value;
   if (field === 'title') {
     const trimmed = String(value || '').trim();
     if (!trimmed) return;
-    note.title = trimmed;
-  } else {
-    note[field] = value;
-    if (field === 'photoUrl') note.resolvedPhotoUrl = value;
+    nextVal = trimmed;
   }
-  saveState(shouldRender ? '일상 기록이 저장됨' : null);
-  if (shouldRender) renderAll();
+  if (prevVal === nextVal) return;
 
-  scheduleDebouncedSync(
-    `life::${id}`,
-    () => pushLifeNoteUpdate(note, field === 'photoUrl'),
-    shouldRender ? 250 : 1200
-  );
+  const applyField = (v, resolvedV, rerender = false) => {
+    note[field] = v;
+    if (field === 'photoUrl') note.resolvedPhotoUrl = resolvedV;
+    saveState();
+    if (rerender) renderAll();
+    scheduleDebouncedSync(
+      `life::${id}`,
+      () => pushLifeNoteUpdate(note, field === 'photoUrl'),
+      rerender ? 250 : 1200
+    );
+  };
+
+  applyField(nextVal, nextVal, shouldRender);
+  if (shouldRender) showToast('일상 기록이 저장됨');
+
+  const fieldLabels = { title: '제목', date: '날짜', photoUrl: '사진 URL' };
+  pushUndoEntry({
+    label: `기록 [${note.title}] ${fieldLabels[field] || field} 수정`,
+    coalesceKey: field === 'title' ? `life-title::${id}` : null,
+    undo: () => applyField(prevVal, prevResolved, true),
+    redo: () => applyField(nextVal, nextVal, true),
+  });
 }
 
 async function saveToastLifeNoteDetail(id) {
@@ -1315,23 +1556,66 @@ async function saveToastLifeNoteDetail(id) {
 }
 
 async function deleteSelectedLifeNote(id) {
-  const target = state.lifeNotes.find(x => x.id === id);
-  state.lifeNotes = state.lifeNotes.filter(x => x.id !== id);
-  if (state.selectedLifeNoteId === id) {
-    state.selectedLifeNoteId = state.lifeNotes[0]?.id || null;
-  }
-  lifeCategoryPickerOpen = false;
-  saveState('일상 기록이 삭제됨');
-  renderAll();
+  const idx = state.lifeNotes.findIndex(x => x.id === id);
+  if (idx === -1) return;
+  const savedTarget = deepClone(state.lifeNotes[idx]);
+  let currentRef = savedTarget;
+  const deleteKey = `lnote-del::${savedTarget.id}::${Date.now()}`;
 
-  if (isLiveMode() && target && !String(target.id).startsWith('temp-')) {
-    try {
-      await callGasApi('deleteLifeNote', {
-        id: target.id,
-        notionPageId: target.notionPageId || target.id
-      });
-    } catch (err) {
-      showToast('노션 일상 기록 삭제 실패: ' + err.message, true);
+  const commitServerDelete = async () => {
+    if (!isLiveMode() || String(currentRef.id).startsWith('temp-')) return;
+    await callGasApi('deleteLifeNote', {
+      id: currentRef.id,
+      notionPageId: currentRef.notionPageId || currentRef.id
+    });
+  };
+
+  const applyLocalDelete = () => {
+    state.lifeNotes = state.lifeNotes.filter(x => x.id !== currentRef.id);
+    if (state.selectedLifeNoteId === currentRef.id) {
+      state.selectedLifeNoteId = state.lifeNotes[0]?.id || null;
     }
-  }
+    lifeCategoryPickerOpen = false;
+    saveState();
+    renderAll();
+  };
+
+  applyLocalDelete();
+  let pendingRec = isLiveMode() ? scheduleDelayedDelete(deleteKey, commitServerDelete) : null;
+
+  const entryId = pushUndoEntry({
+    label: `기록 [${savedTarget.title}] 삭제`,
+    undo: async () => {
+      const canceled = cancelDelayedDelete(deleteKey);
+      const restored = deepClone(currentRef);
+      if (!state.lifeNotes.some(x => x.id === restored.id)) {
+        state.lifeNotes.splice(Math.min(idx, state.lifeNotes.length), 0, restored);
+      }
+      state.selectedLifeNoteId = restored.id;
+      currentRef = restored;
+      saveState();
+      renderAll();
+
+      if (isLiveMode() && !canceled && pendingRec && pendingRec.committed) {
+        const res = await callGasApi('createLifeNote', restored);
+        if (res?.note) {
+          const oldId = restored.id;
+          Object.assign(restored, res.note);
+          if (state.selectedLifeNoteId === oldId) state.selectedLifeNoteId = restored.id;
+          saveState();
+          renderAll();
+        }
+      }
+    },
+    redo: async () => {
+      applyLocalDelete();
+      pendingRec = isLiveMode() ? scheduleDelayedDelete(deleteKey, commitServerDelete, 100) : null;
+    },
+  });
+
+  showToast(`기록 [${savedTarget.title}] 삭제됨`, {
+    duration: 5200,
+    actionLabel: '실행 취소',
+    onAction: () => undoByEntryId(entryId),
+  });
 }

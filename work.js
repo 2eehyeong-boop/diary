@@ -450,9 +450,11 @@ async function saveWorkProjectModal(e, projectId) {
   let target = null;
   let previousName = '';
 
+  let prevProjSnap = null;
   if (projectId) {
     target = state.workProjects.find(p => p.id === projectId);
     if (target) {
+      prevProjSnap = deepClone(target);
       previousName = target.name;
       if (previousName !== name && state.workProjects.some(p => p.id !== projectId && p.name === name)) {
         showToast('이미 존재하는 프로젝트 이름입니다', true);
@@ -486,10 +488,51 @@ async function saveWorkProjectModal(e, projectId) {
   }
 
   if (target) syncWorkProjectCalendarEventLocal(target);
+  const nextProjSnap = target ? deepClone(target) : null;
   closeModal();
   saveState(target?.targetDate ? '프로젝트가 저장되고 달력에 반영되었습니다' : '프로젝트가 저장되었습니다');
   syncAuxStateDebounced();
   renderAll();
+
+  if (target && prevProjSnap) {
+    pushUndoEntry({
+      label: `프로젝트 [${nextProjSnap.name}] 수정`,
+      undo: async () => {
+        const curName = target.name;
+        target.name = prevProjSnap.name;
+        target.targetDate = prevProjSnap.targetDate;
+        target.color = prevProjSnap.color;
+        if (curName !== prevProjSnap.name) {
+          state.workTasks.forEach(t => { if (t.category === curName) t.category = prevProjSnap.name; });
+        }
+        syncWorkProjectCalendarEventLocal(target);
+        saveState();
+        syncAuxStateDebounced();
+        renderAll();
+        if (isLiveMode()) {
+          await pushWorkProjectUpsert(target, curName);
+          renderAll();
+        }
+      },
+      redo: async () => {
+        const curName = target.name;
+        target.name = nextProjSnap.name;
+        target.targetDate = nextProjSnap.targetDate;
+        target.color = nextProjSnap.color;
+        if (curName !== nextProjSnap.name) {
+          state.workTasks.forEach(t => { if (t.category === curName) t.category = nextProjSnap.name; });
+        }
+        syncWorkProjectCalendarEventLocal(target);
+        saveState();
+        syncAuxStateDebounced();
+        renderAll();
+        if (isLiveMode()) {
+          await pushWorkProjectUpsert(target, curName);
+          renderAll();
+        }
+      },
+    });
+  }
 
   if (isLiveMode() && target) {
     try {
@@ -549,15 +592,34 @@ function handleWorkProjectDrop(e, targetProjectId) {
   let toIdx = list.findIndex(p => p.id === targetProjectId);
   if (fromIdx === -1 || toIdx === -1) return;
 
+  const prevOrderIds = list.map(p => p.id);
   const [moved] = list.splice(fromIdx, 1);
   toIdx = list.findIndex(p => p.id === targetProjectId);
   const insertIdx = workProjectDropPos === 'after' ? toIdx + 1 : toIdx;
   list.splice(insertIdx, 0, moved);
 
   state.workProjects = list;
+  const nextOrderIds = list.map(p => p.id);
   saveState('프로젝트 순서가 변경되었습니다');
   syncAuxStateDebounced();
   renderAll();
+
+  const applyOrder = (ids) => {
+    const byId = new Map((state.workProjects || []).map(p => [p.id, p]));
+    const reordered = [];
+    ids.forEach(id => { if (byId.has(id)) { reordered.push(byId.get(id)); byId.delete(id); } });
+    byId.forEach(p => reordered.push(p));
+    state.workProjects = reordered;
+    saveState();
+    syncAuxStateDebounced();
+    renderAll();
+  };
+
+  pushUndoEntry({
+    label: `프로젝트 [${moved.name}] 순서 변경`,
+    undo: () => applyOrder(prevOrderIds),
+    redo: () => applyOrder(nextOrderIds),
+  });
 }
 
 function handleWorkProjectDragEnd() {
@@ -570,10 +632,30 @@ function handleWorkProjectDragEnd() {
 function updateWorkProjectMemo(projectId, val) {
   const p = (state.workProjects || []).find(x => x.id === projectId);
   if (!p) return;
+  const prevMemo = p.memo || '';
   p.memo = val;
   saveState();
   syncAuxStateDebounced();
   scheduleDebouncedSync(`wproj::${projectId}`, () => pushWorkProjectUpsert(p), 1200);
+
+  pushUndoEntry({
+    label: `프로젝트 [${p.name}] 메모 수정`,
+    coalesceKey: `wproj-memo::${projectId}`,
+    undo: () => {
+      p.memo = prevMemo;
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+      scheduleDebouncedSync(`wproj::${projectId}`, () => pushWorkProjectUpsert(p), 400);
+    },
+    redo: () => {
+      p.memo = val;
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+      scheduleDebouncedSync(`wproj::${projectId}`, () => pushWorkProjectUpsert(p), 400);
+    },
+  });
 }
 
 async function saveToastWorkProjectMemo(projectId) {
@@ -595,32 +677,90 @@ async function saveToastWorkProjectMemo(projectId) {
 }
 
 async function deleteWorkProject(projectId) {
-  const target = (state.workProjects || []).find(p => p.id === projectId);
-  if (!target) return;
-  state.workProjects = state.workProjects.filter(p => p.id !== projectId);
-  state.events = state.events.filter(e => e.workProjectId !== projectId);
-  state.workTasks.forEach(t => {
-    if (t.category === target.name) t.category = '';
-  });
-  if (state.selectedWorkProjectId === projectId) {
-    state.selectedWorkProjectId = '';
-  }
-  saveState('프로젝트가 삭제되었습니다 (기존 업무는 미배정으로 이동)');
-  syncAuxStateDebounced();
-  renderAll();
+  const idx = (state.workProjects || []).findIndex(p => p.id === projectId);
+  if (idx === -1) return;
+  const savedTarget = deepClone(state.workProjects[idx]);
+  let currentRef = savedTarget;
+  const affectedTaskIds = state.workTasks.filter(t => t.category === savedTarget.name).map(t => t.id);
+  const removedCalEvents = deepClone(state.events.filter(e => e.workProjectId === projectId));
+  const prevSelectedProjId = state.selectedWorkProjectId;
+  const deleteKey = `wproj-del::${savedTarget.id}::${Date.now()}`;
 
-  if (isLiveMode()) {
-    try {
-      await callGasApi('deleteWorkProject', {
-        id: target.id,
-        notionPageId: target.notionPageId || '',
-        name: target.name,
-        gcalEventId: target.gcalEventId || '',
-      });
-    } catch (err) {
-      showToast('노션 프로젝트 삭제 실패: ' + err.message, true);
+  const commitServerDelete = async () => {
+    if (!isLiveMode()) return;
+    await callGasApi('deleteWorkProject', {
+      id: currentRef.id,
+      notionPageId: currentRef.notionPageId || '',
+      name: currentRef.name,
+      gcalEventId: currentRef.gcalEventId || '',
+    });
+  };
+
+  const applyLocalDelete = () => {
+    state.workProjects = state.workProjects.filter(p => p.id !== currentRef.id);
+    state.events = state.events.filter(e => e.workProjectId !== currentRef.id);
+    state.workTasks.forEach(t => {
+      if (t.category === currentRef.name) t.category = '';
+    });
+    if (state.selectedWorkProjectId === currentRef.id) {
+      state.selectedWorkProjectId = '';
     }
-  }
+    saveState();
+    syncAuxStateDebounced();
+    renderAll();
+  };
+
+  applyLocalDelete();
+  let pendingRec = isLiveMode() ? scheduleDelayedDelete(deleteKey, commitServerDelete) : null;
+
+  const entryId = pushUndoEntry({
+    label: `프로젝트 [${savedTarget.name}] 삭제`,
+    undo: async () => {
+      const canceled = cancelDelayedDelete(deleteKey);
+      const restored = deepClone(currentRef);
+      if (!canceled && pendingRec && pendingRec.committed) {
+        restored.notionPageId = '';
+        restored.gcalEventId = '';
+      }
+      if (!state.workProjects.some(p => p.id === restored.id)) {
+        state.workProjects.splice(Math.min(idx, state.workProjects.length), 0, restored);
+      }
+      const affectedSet = new Set(affectedTaskIds);
+      state.workTasks.forEach(t => {
+        if (affectedSet.has(t.id)) t.category = restored.name;
+      });
+      if (canceled) {
+        removedCalEvents.forEach(ev => {
+          if (!state.events.some(x => x.id === ev.id)) state.events.push(deepClone(ev));
+        });
+      } else {
+        syncWorkProjectCalendarEventLocal(restored);
+      }
+      state.selectedWorkProjectId = prevSelectedProjId;
+      currentRef = restored;
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+
+      if (isLiveMode() && !canceled && pendingRec && pendingRec.committed) {
+        await pushWorkProjectUpsert(restored);
+        for (const t of state.workTasks) {
+          if (affectedSet.has(t.id)) await pushWorkTaskUpdate(t);
+        }
+        renderAll();
+      }
+    },
+    redo: async () => {
+      applyLocalDelete();
+      pendingRec = isLiveMode() ? scheduleDelayedDelete(deleteKey, commitServerDelete, 100) : null;
+    },
+  });
+
+  showToast(`프로젝트 [${savedTarget.name}] 삭제됨`, {
+    duration: 5200,
+    actionLabel: '실행 취소',
+    onAction: () => undoByEntryId(entryId),
+  });
 }
 
 function setWorkStatusFilter(st) {
@@ -632,23 +772,36 @@ function setWorkStatusFilter(st) {
 async function toggleWorkTaskStar(id) {
   const task = state.workTasks.find(t => t.id === id);
   if (!task) return;
-  const nextVal = !Boolean(task.syncCalendar);
-  task.syncCalendar = nextVal;
-  if (nextVal && !task.dueDate) {
-    task.dueDate = TODAY_STR;
-  }
-  syncWorkTaskCalendarEventLocal(task);
-  saveState(nextVal ? `달력(${task.dueDate})에 업무가 추가되었습니다` : '달력에서 업무 표시가 해제되었습니다');
-  renderAll();
+  const prevSync = Boolean(task.syncCalendar);
+  const prevDue = task.dueDate || '';
+  const nextSync = !prevSync;
+  const nextDue = (nextSync && !prevDue) ? TODAY_STR : prevDue;
 
-  if (isLiveMode()) {
-    try {
-      if (debounceTimers[`work::${id}`]) clearTimeout(debounceTimers[`work::${id}`]);
-      await pushWorkTaskUpdate(task);
-    } catch (err) {
-      showToast('달력 별표 동기화 실패: ' + err.message, true);
+  const applyStar = async (syncVal, dueVal) => {
+    task.syncCalendar = syncVal;
+    task.dueDate = dueVal;
+    syncWorkTaskCalendarEventLocal(task);
+    saveState();
+    renderAll();
+
+    if (isLiveMode()) {
+      try {
+        if (debounceTimers[`work::${id}`]) clearTimeout(debounceTimers[`work::${id}`]);
+        await pushWorkTaskUpdate(task);
+      } catch (err) {
+        showToast('달력 별표 동기화 실패: ' + err.message, true);
+      }
     }
-  }
+  };
+
+  pushUndoEntry({
+    label: `업무 [${task.title}] 달력 표시 ${nextSync ? '켜기' : '끄기'}`,
+    undo: () => applyStar(prevSync, prevDue),
+    redo: () => applyStar(nextSync, nextDue),
+  });
+
+  showToast(nextSync ? `달력(${nextDue})에 업무가 추가되었습니다` : '달력에서 업무 표시가 해제되었습니다');
+  await applyStar(nextSync, nextDue);
 }
 
 async function pushWorkTaskUpdate(task) {
@@ -747,46 +900,75 @@ function selectWorkTask(id) {
 async function toggleWorkTaskDone(id) {
   const task = state.workTasks.find(t => t.id === id);
   if (!task) return;
-  task.status = task.status === '완료' ? '시작 전' : '완료';
-  if (task.syncCalendar) syncWorkTaskCalendarEventLocal(task);
-  saveState(`업무 상태 [${task.status}] 반영됨`);
-  renderAll();
+  const prevStatus = task.status || '시작 전';
+  const nextStatus = prevStatus === '완료' ? '시작 전' : '완료';
 
-  if (isLiveMode()) {
-    try {
-      await pushWorkTaskUpdate(task);
-    } catch (err) {
-      showToast('업무 상태 동기화 실패: ' + err.message, true);
+  const applyStatus = async (stVal) => {
+    task.status = stVal;
+    if (task.syncCalendar) syncWorkTaskCalendarEventLocal(task);
+    saveState();
+    renderAll();
+    if (isLiveMode()) {
+      try {
+        await pushWorkTaskUpdate(task);
+      } catch (err) {
+        showToast('업무 상태 동기화 실패: ' + err.message, true);
+      }
     }
-  }
+  };
+
+  pushUndoEntry({
+    label: `업무 [${task.title}] 상태 [${nextStatus}]`,
+    undo: () => applyStatus(prevStatus),
+    redo: () => applyStatus(nextStatus),
+  });
+
+  showToast(`업무 상태 [${nextStatus}] 반영됨`);
+  await applyStatus(nextStatus);
 }
 
 function updateSelectedWorkTaskField(id, field, val, shouldRender = false) {
   const task = state.workTasks.find(t => t.id === id);
   if (!task) return;
+  const prevVal = task[field] ?? '';
+  let nextVal = val;
   if (field === 'title') {
     const trimmed = String(val || '').trim();
     if (!trimmed) return;
-    task.title = trimmed;
-  } else {
-    task[field] = val;
+    nextVal = trimmed;
   }
-  if (field === 'memo') {
-    const trimmedMemo = String(val || '').trim();
-    document.querySelectorAll('[data-work-memo-preview]').forEach(el => {
-      if (el.dataset.workMemoPreview === id) {
-        el.textContent = trimmedMemo;
-        el.classList.toggle('hidden', !trimmedMemo);
-      }
-    });
-  }
-  if (task.syncCalendar && ['title', 'dueDate', 'status', 'memo'].includes(field)) {
-    syncWorkTaskCalendarEventLocal(task);
-  }
-  saveState(shouldRender ? '업무 내용이 저장됨' : null);
-  if (shouldRender) renderAll();
+  if (prevVal === nextVal) return;
 
-  scheduleDebouncedSync(`work::${id}`, () => pushWorkTaskUpdate(task), shouldRender ? 300 : 1200);
+  const applyField = (v, rerender = false) => {
+    task[field] = v;
+    if (field === 'memo') {
+      const trimmedMemo = String(v || '').trim();
+      document.querySelectorAll('[data-work-memo-preview]').forEach(el => {
+        if (el.dataset.workMemoPreview === id) {
+          el.textContent = trimmedMemo;
+          el.classList.toggle('hidden', !trimmedMemo);
+        }
+      });
+    }
+    if (task.syncCalendar && ['title', 'dueDate', 'status', 'memo'].includes(field)) {
+      syncWorkTaskCalendarEventLocal(task);
+    }
+    saveState();
+    if (rerender) renderAll();
+    scheduleDebouncedSync(`work::${id}`, () => pushWorkTaskUpdate(task), rerender ? 300 : 1200);
+  };
+
+  applyField(nextVal, shouldRender);
+  if (shouldRender) showToast('업무 내용이 저장됨');
+
+  const fieldNames = { title: '제목', category: '프로젝트', status: '상태', dueDate: '마감일', memo: '메모', specialNote: '특이사항', nextYearNote: '참고사항' };
+  const isTypingField = ['title', 'memo', 'specialNote', 'nextYearNote'].includes(field);
+  pushUndoEntry({
+    label: `업무 [${task.title}] ${fieldNames[field] || '내용'} 수정`,
+    coalesceKey: isTypingField ? `wt-field::${id}::${field}` : null,
+    undo: () => applyField(prevVal, true),
+    redo: () => applyField(nextVal, true),
+  });
 }
 
 async function saveToastWorkDetail(id) {
@@ -815,26 +997,81 @@ async function saveToastWorkDetail(id) {
 }
 
 async function deleteSelectedWorkTask(id) {
-  const target = state.workTasks.find(t => t.id === id);
-  state.workTasks = state.workTasks.filter(t => t.id !== id);
-  state.events = state.events.filter(e => e.workTaskId !== id && (!target?.gcalEventId || e.gcalEventId !== target.gcalEventId));
-  if (state.selectedWorkTaskId === id) {
-    state.selectedWorkTaskId = state.workTasks[0]?.id || null;
-  }
-  saveState('업무가 삭제되었습니다');
-  renderAll();
+  const idx = state.workTasks.findIndex(t => t.id === id);
+  if (idx === -1) return;
+  const savedTarget = deepClone(state.workTasks[idx]);
+  let currentRef = savedTarget;
+  const removedCalEvents = deepClone(
+    state.events.filter(e => e.workTaskId === id || (savedTarget.gcalEventId && e.gcalEventId === savedTarget.gcalEventId))
+  );
+  const deleteKey = `wtask-del::${savedTarget.id}::${Date.now()}`;
 
-  if (isLiveMode() && target && !String(target.id).startsWith('temp-')) {
-    try {
-      await callGasApi('deleteWorkTask', {
-        id: target.id,
-        notionPageId: target.notionPageId || target.id,
-        gcalEventId: target.gcalEventId || ''
-      });
-    } catch (err) {
-      showToast('노션 업무 삭제 실패: ' + err.message, true);
+  const commitServerDelete = async () => {
+    if (!isLiveMode() || String(currentRef.id).startsWith('temp-')) return;
+    await callGasApi('deleteWorkTask', {
+      id: currentRef.id,
+      notionPageId: currentRef.notionPageId || currentRef.id,
+      gcalEventId: currentRef.gcalEventId || ''
+    });
+  };
+
+  const applyLocalDelete = () => {
+    state.workTasks = state.workTasks.filter(t => t.id !== currentRef.id);
+    state.events = state.events.filter(e => e.workTaskId !== currentRef.id && (!currentRef.gcalEventId || e.gcalEventId !== currentRef.gcalEventId));
+    if (state.selectedWorkTaskId === currentRef.id) {
+      state.selectedWorkTaskId = state.workTasks[0]?.id || null;
     }
-  }
+    saveState();
+    renderAll();
+  };
+
+  applyLocalDelete();
+  let pendingRec = isLiveMode() ? scheduleDelayedDelete(deleteKey, commitServerDelete) : null;
+
+  const entryId = pushUndoEntry({
+    label: `업무 [${savedTarget.title}] 삭제`,
+    undo: async () => {
+      const canceled = cancelDelayedDelete(deleteKey);
+      const restored = deepClone(currentRef);
+      if (!state.workTasks.some(t => t.id === restored.id)) {
+        state.workTasks.splice(Math.min(idx, state.workTasks.length), 0, restored);
+      }
+      state.selectedWorkTaskId = restored.id;
+      if (canceled) {
+        removedCalEvents.forEach(ev => {
+          if (!state.events.some(x => x.id === ev.id)) state.events.push(deepClone(ev));
+        });
+      } else if (restored.syncCalendar) {
+        restored.gcalEventId = '';
+        syncWorkTaskCalendarEventLocal(restored);
+      }
+      currentRef = restored;
+      saveState();
+      renderAll();
+
+      if (isLiveMode() && !canceled && pendingRec && pendingRec.committed) {
+        const res = await callGasApi('createWorkTask', { ...restored, gcalEventId: '' });
+        if (res?.task) {
+          const oldId = restored.id;
+          Object.assign(restored, res.task);
+          if (state.selectedWorkTaskId === oldId) state.selectedWorkTaskId = restored.id;
+          if (res.calendarEvent) syncWorkTaskCalendarEventLocal(restored, res.calendarEvent);
+          saveState();
+          renderAll();
+        }
+      }
+    },
+    redo: async () => {
+      applyLocalDelete();
+      pendingRec = isLiveMode() ? scheduleDelayedDelete(deleteKey, commitServerDelete, 100) : null;
+    },
+  });
+
+  showToast(`업무 [${savedTarget.title}] 삭제됨`, {
+    duration: 5200,
+    actionLabel: '실행 취소',
+    onAction: () => undoByEntryId(entryId),
+  });
 }
 
 function changeWorkMiniCalMonth(delta) {

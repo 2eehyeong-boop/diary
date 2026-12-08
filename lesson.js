@@ -454,25 +454,60 @@ function openPeriodTimeSettingsModal(focusIdx = 0) {
 
 function savePeriodTimeSettings(e) {
   e.preventDefault();
-  const base = getPeriodSlots();
-  const next = base.map((s, idx) => {
+  const prevSlots = deepClone(getPeriodSlots());
+  const next = prevSlots.map((s, idx) => {
     const st = normalizeTimeInput(document.getElementById(`pt-start-${idx}`)?.value, s.start);
     const en = normalizeTimeInput(document.getElementById(`pt-end-${idx}`)?.value, s.end);
     return { ...s, start: st, end: en };
   });
   state.periodSlots = next;
+  const nextSlots = deepClone(next);
   closeModal();
   saveState('교시별 시간이 저장되었습니다');
   syncAuxStateDebounced();
   renderAll();
+
+  pushUndoEntry({
+    label: '교시별 시간 설정 변경',
+    undo: () => {
+      state.periodSlots = deepClone(prevSlots);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state.periodSlots = deepClone(nextSlots);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
 }
 
 function resetPeriodTimeSettings() {
+  const prevSlots = deepClone(getPeriodSlots());
   state.periodSlots = getDefaultPeriodSlots();
+  const nextSlots = deepClone(state.periodSlots);
   closeModal();
   saveState('교시 시간이 기본값으로 복원되었습니다');
   syncAuxStateDebounced();
   renderAll();
+
+  pushUndoEntry({
+    label: '교시 시간 기본값 복원',
+    undo: () => {
+      state.periodSlots = deepClone(prevSlots);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state.periodSlots = deepClone(nextSlots);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
 }
 
 // --- Timetable Drag-and-Drop Handlers ---
@@ -517,31 +552,47 @@ async function handleTimetableDrop(e, targetDateStr, targetPeriodIdx) {
   const endIdx = Math.min(slots.length - 1, targetPeriodIdx + Math.max(1, info.span) - 1);
   const endSlot = slots[endIdx];
 
-  ev.date = targetDateStr;
-  ev.startTime = startSlot.start;
-  ev.endTime = endSlot.end;
-
-  saveState(`${targetDateStr.slice(5)} ${startSlot.period}(${startSlot.start}~${endSlot.end})로 이동했습니다`);
-  renderAll();
-
-  if (isLiveMode() && ev.gcalEventId) {
-    try {
-      await callGasApi('updateCalendarEvent', {
-        calendarId: ev.calendarId,
-        gcalEventId: ev.gcalEventId,
-        category: '수업·면학',
-        date: ev.date,
-        isAllDay: false,
-        startTime: ev.startTime,
-        endTime: ev.endTime,
-        title: ev.title,
-        description: ev.description || '',
-        done: ev.done,
-      });
-    } catch (err) {
-      showToast('시간표 이동 동기화 실패: ' + err.message, true);
-    }
+  const prevPos = { date: ev.date, startTime: ev.startTime, endTime: ev.endTime };
+  const nextPos = { date: targetDateStr, startTime: startSlot.start, endTime: endSlot.end };
+  if (prevPos.date === nextPos.date && prevPos.startTime === nextPos.startTime && prevPos.endTime === nextPos.endTime) {
+    return;
   }
+
+  const applySlotPos = async (pos) => {
+    ev.date = pos.date;
+    ev.startTime = pos.startTime;
+    ev.endTime = pos.endTime;
+    saveState();
+    renderAll();
+
+    if (isLiveMode() && ev.gcalEventId) {
+      try {
+        await callGasApi('updateCalendarEvent', {
+          calendarId: ev.calendarId,
+          gcalEventId: ev.gcalEventId,
+          category: '수업·면학',
+          date: ev.date,
+          isAllDay: false,
+          startTime: ev.startTime,
+          endTime: ev.endTime,
+          title: ev.title,
+          description: ev.description || '',
+          done: ev.done,
+        });
+      } catch (err) {
+        showToast('시간표 이동 동기화 실패: ' + err.message, true);
+      }
+    }
+  };
+
+  pushUndoEntry({
+    label: `시간표 [${ev.title}] 이동`,
+    undo: () => applySlotPos(prevPos),
+    redo: () => applySlotPos(nextPos),
+  });
+
+  showToast(`${targetDateStr.slice(5)} ${startSlot.period}(${startSlot.start}~${endSlot.end})로 이동했습니다`);
+  await applySlotPos(nextPos);
 }
 
 // --- Timetable Slot Long-Press / Right-Click -> Unified Google Calendar Editor + Subject Color Modal ---
@@ -650,80 +701,104 @@ async function saveTimetableEventModal(e, eventId) {
   const nextDesc = (document.getElementById('tte-desc')?.value || '').trim();
   if (!nextTitle) return;
 
-  ev.date = nextDate;
-  ev.startTime = nextStart;
-  ev.endTime = nextEnd;
-  ev.title = nextTitle;
-  ev.description = nextDesc;
+  const prevSnap = {
+    date: ev.date,
+    startTime: ev.startTime,
+    endTime: ev.endTime,
+    title: ev.title,
+    description: ev.description || '',
+  };
+  const nextSnap = {
+    date: nextDate,
+    startTime: nextStart,
+    endTime: nextEnd,
+    title: nextTitle,
+    description: nextDesc,
+  };
 
-  const parsed = parseLessonTitle(nextTitle);
-  ev.subject = parsed.subject;
-  ev.className = parsed.className;
-  ev.isStudyHall = parsed.isStudyHall;
-  ev.isExam = parsed.isExam;
+  const applyTtSnap = async (snap) => {
+    ev.date = snap.date;
+    ev.startTime = snap.startTime;
+    ev.endTime = snap.endTime;
+    ev.title = snap.title;
+    ev.description = snap.description;
+    const parsed = parseLessonTitle(snap.title);
+    ev.subject = parsed.subject;
+    ev.className = parsed.className;
+    ev.isStudyHall = parsed.isStudyHall;
+    ev.isExam = parsed.isExam;
+    saveState();
+    renderAll();
+
+    if (isLiveMode() && ev.gcalEventId) {
+      try {
+        await callGasApi('updateCalendarEvent', {
+          calendarId: ev.calendarId,
+          gcalEventId: ev.gcalEventId,
+          category: '수업·면학',
+          date: ev.date,
+          isAllDay: false,
+          startTime: ev.startTime,
+          endTime: ev.endTime,
+          title: ev.title,
+          description: ev.description,
+          done: ev.done,
+        });
+      } catch (err) {
+        showToast('구글 캘린더 수정 실패: ' + err.message, true);
+      }
+    }
+  };
 
   closeModal();
-  saveState('구글 캘린더 수업 일정이 수정되었습니다');
-  renderAll();
-
-  if (isLiveMode() && ev.gcalEventId) {
-    try {
-      await callGasApi('updateCalendarEvent', {
-        calendarId: ev.calendarId,
-        gcalEventId: ev.gcalEventId,
-        category: '수업·면학',
-        date: ev.date,
-        isAllDay: false,
-        startTime: ev.startTime,
-        endTime: ev.endTime,
-        title: ev.title,
-        description: ev.description,
-        done: ev.done,
-      });
-    } catch (err) {
-      showToast('구글 캘린더 수정 실패: ' + err.message, true);
-    }
-  }
+  pushUndoEntry({
+    label: `수업 [${nextTitle}] 수정`,
+    undo: () => applyTtSnap(prevSnap),
+    redo: () => applyTtSnap(nextSnap),
+  });
+  showToast('구글 캘린더 수업 일정이 수정되었습니다');
+  await applyTtSnap(nextSnap);
 }
 
-async function setSubjectCustomColor(subjKey, colorId) {
+async function applySubjectColorChange(subjKey, colorId) {
   if (!state.subjectColors || typeof state.subjectColors !== 'object') state.subjectColors = {};
-  state.subjectColors[subjKey] = colorId;
-  closeModal();
-  saveState(`[${subjKey}] 색상이 변경되었습니다`);
+  if (colorId) state.subjectColors[subjKey] = colorId;
+  else delete state.subjectColors[subjKey];
+  saveState();
   syncAuxStateDebounced();
   renderAll();
-
   if (isLiveMode()) {
     try {
-      const res = await callGasApi('syncLessonSubjectColor', { subject: subjKey, color: colorId });
-      if (res?.action === 'option_added') {
-        showToast(`[${subjKey}] 노션 과목 속성에 추가 및 색상 반영됨`);
-      } else if (res?.action === 'color_updated') {
-        showToast(`[${subjKey}] 노션 과목 색상 동기화 완료`);
-      }
+      await callGasApi('syncLessonSubjectColor', { subject: subjKey, color: colorId || 'default' });
     } catch (err) {
       showToast('노션 과목 색상 동기화 실패: ' + err.message, true);
     }
   }
 }
 
-async function resetSubjectCustomColor(subjKey) {
-  if (state.subjectColors && state.subjectColors[subjKey]) {
-    delete state.subjectColors[subjKey];
-  }
+async function setSubjectCustomColor(subjKey, colorId) {
+  if (!state.subjectColors || typeof state.subjectColors !== 'object') state.subjectColors = {};
+  const prevColor = state.subjectColors[subjKey] || '';
   closeModal();
-  saveState(`[${subjKey}] 기본 스타일로 초기화되었습니다`);
-  syncAuxStateDebounced();
-  renderAll();
+  pushUndoEntry({
+    label: `과목 [${subjKey}] 색상 변경`,
+    undo: () => applySubjectColorChange(subjKey, prevColor),
+    redo: () => applySubjectColorChange(subjKey, colorId),
+  });
+  showToast(`[${subjKey}] 색상이 변경되었습니다`);
+  await applySubjectColorChange(subjKey, colorId);
+}
 
-  if (isLiveMode()) {
-    try {
-      await callGasApi('syncLessonSubjectColor', { subject: subjKey, color: 'default' });
-    } catch (err) {
-      showToast('노션 과목 색상 초기화 실패: ' + err.message, true);
-    }
-  }
+async function resetSubjectCustomColor(subjKey) {
+  const prevColor = (state.subjectColors && state.subjectColors[subjKey]) || '';
+  closeModal();
+  pushUndoEntry({
+    label: `과목 [${subjKey}] 색상 초기화`,
+    undo: () => applySubjectColorChange(subjKey, prevColor),
+    redo: () => applySubjectColorChange(subjKey, ''),
+  });
+  showToast(`[${subjKey}] 기본 스타일로 초기화되었습니다`);
+  await applySubjectColorChange(subjKey, '');
 }
 
 function scrollCurriculumToCurrentWeek() {
@@ -809,6 +884,7 @@ async function pushLessonSessionToNotion(subj, secNum) {
 
 function updateCurriculumTopic(subj, secNum, val) {
   if (!state.curriculumTopics[subj]) state.curriculumTopics[subj] = {};
+  const prevVal = state.curriculumTopics[subj][secNum] || '';
   state.curriculumTopics[subj][secNum] = val;
   if (state.selectedCurriculumSubject === subj && Number(state.selectedSessionNum) === secNum) {
     const preview = document.getElementById('sr-topic-preview');
@@ -816,14 +892,53 @@ function updateCurriculumTopic(subj, secNum, val) {
   }
   saveState();
   scheduleDebouncedSync(`lesson::${subj}::${secNum}`, () => pushLessonSessionToNotion(subj, secNum), 1000);
+
+  pushUndoEntry({
+    label: `${subj} ${secNum}차시 진도 수정`,
+    coalesceKey: `cur-topic::${subj}::${secNum}`,
+    undo: () => {
+      if (!state.curriculumTopics[subj]) state.curriculumTopics[subj] = {};
+      state.curriculumTopics[subj][secNum] = prevVal;
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`lesson::${subj}::${secNum}`, () => pushLessonSessionToNotion(subj, secNum), 400);
+    },
+    redo: () => {
+      if (!state.curriculumTopics[subj]) state.curriculumTopics[subj] = {};
+      state.curriculumTopics[subj][secNum] = val;
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`lesson::${subj}::${secNum}`, () => pushLessonSessionToNotion(subj, secNum), 400);
+    },
+  });
 }
 
 function updateSessionReflectionField(subj, secNum, field, val) {
   const key = `${subj}::${secNum}`;
   if (!state.sessionReflections[key]) state.sessionReflections[key] = { reflection: '', studentReaction: '' };
+  const prevVal = state.sessionReflections[key][field] || '';
   state.sessionReflections[key][field] = val;
   saveState();
   scheduleDebouncedSync(`lesson::${key}`, () => pushLessonSessionToNotion(subj, secNum), 1200);
+
+  pushUndoEntry({
+    label: `${subj} ${secNum}차시 ${field === 'reflection' ? '수업 성찰' : '학생 반응'} 수정`,
+    coalesceKey: `cur-refl::${key}::${field}`,
+    undo: () => {
+      if (!state.sessionReflections[key]) state.sessionReflections[key] = { reflection: '', studentReaction: '' };
+      state.sessionReflections[key][field] = prevVal;
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`lesson::${key}`, () => pushLessonSessionToNotion(subj, secNum), 400);
+    },
+    redo: () => {
+      if (!state.sessionReflections[key]) state.sessionReflections[key] = { reflection: '', studentReaction: '' };
+      state.sessionReflections[key][field] = val;
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`lesson::${key}`, () => pushLessonSessionToNotion(subj, secNum), 400);
+    },
+  });
 }
 
 async function saveToastSessionReflection(subj, secNum) {
@@ -940,23 +1055,72 @@ function switchLessonToCurriculum() {
 }
 
 async function deleteLessonSlotInline(eventId) {
-  const target = state.events.find(x => x.id === eventId);
-  state.events = state.events.filter(x => x.id !== eventId);
-  if (state.selectedLessonEventId === eventId) state.selectedLessonEventId = null;
-  saveState('시간표 일정이 삭제되었습니다');
-  renderAll();
+  const idx = state.events.findIndex(x => x.id === eventId);
+  if (idx === -1) return;
+  const savedTarget = deepClone(state.events[idx]);
+  let currentRef = savedTarget;
+  const deleteKey = `lesson-del::${savedTarget.id}::${Date.now()}`;
 
-  if (isLiveMode() && target?.gcalEventId) {
-    try {
-      await callGasApi('deleteCalendarEvent', {
-        calendarId: target.calendarId,
-        gcalEventId: target.gcalEventId,
-        category: '수업·면학'
-      });
-    } catch (err) {
-      showToast('시간표 삭제 동기화 실패: ' + err.message, true);
-    }
-  }
+  const commitServerDelete = async () => {
+    if (!isLiveMode() || !currentRef.gcalEventId) return;
+    await callGasApi('deleteCalendarEvent', {
+      calendarId: currentRef.calendarId,
+      gcalEventId: currentRef.gcalEventId,
+      category: '수업·면학'
+    });
+  };
+
+  const applyLocalDelete = () => {
+    state.events = state.events.filter(x => x.id !== currentRef.id);
+    if (state.selectedLessonEventId === currentRef.id) state.selectedLessonEventId = null;
+    saveState();
+    renderAll();
+  };
+
+  applyLocalDelete();
+  let pendingRec = isLiveMode() ? scheduleDelayedDelete(deleteKey, commitServerDelete) : null;
+
+  const entryId = pushUndoEntry({
+    label: `수업 [${savedTarget.title}] 삭제`,
+    undo: async () => {
+      const canceled = cancelDelayedDelete(deleteKey);
+      const restored = deepClone(currentRef);
+      if (!state.events.some(x => x.id === restored.id)) {
+        state.events.splice(Math.min(idx, state.events.length), 0, restored);
+      }
+      currentRef = restored;
+      saveState();
+      renderAll();
+
+      if (isLiveMode() && !canceled && pendingRec && pendingRec.committed) {
+        const res = await callGasApi('createCalendarEvent', {
+          category: '수업·면학',
+          date: restored.date,
+          startTime: restored.startTime || '',
+          endTime: restored.endTime || '',
+          title: restored.title,
+          description: restored.description || '',
+          done: Boolean(restored.done),
+        });
+        const created = Array.isArray(res?.createdEvents) ? res.createdEvents[0] : res;
+        if (created) {
+          Object.assign(restored, created);
+          saveState();
+          renderAll();
+        }
+      }
+    },
+    redo: async () => {
+      applyLocalDelete();
+      pendingRec = isLiveMode() ? scheduleDelayedDelete(deleteKey, commitServerDelete, 100) : null;
+    },
+  });
+
+  showToast(`시간표 [${savedTarget.title}] 삭제됨`, {
+    duration: 5200,
+    actionLabel: '실행 취소',
+    onAction: () => undoByEntryId(entryId),
+  });
 }
 
 async function saveToastFreePeriodMemo() {

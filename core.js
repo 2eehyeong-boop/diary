@@ -409,11 +409,12 @@ async function ensureCalendarMonthLoaded(year, month) {
   }
 }
 
-function manualCloudSync() {
+async function manualCloudSync() {
   if (!isLiveMode()) {
     openConnectionModal();
     return;
   }
+  await flushPendingDeletes();
   bootstrapFromServer(false);
 }
 
@@ -797,18 +798,45 @@ function saveState(toastMsg = null) {
 // =========================================================================
 // 4. SHARED UTILITIES & ACADEMIC-YEAR LESSON SESSION CALCULATOR
 // =========================================================================
-function showToast(msg, isError = false) {
+function showToast(msg, isErrorOrOpts = false) {
   const box = document.getElementById('toast-container');
   if (!box) return;
+  const opts = (typeof isErrorOrOpts === 'object' && isErrorOrOpts !== null)
+    ? isErrorOrOpts
+    : { isError: Boolean(isErrorOrOpts) };
+  const isError = Boolean(opts.isError);
+  const duration = typeof opts.duration === 'number'
+    ? opts.duration
+    : (opts.actionLabel ? 5200 : (isError ? 3200 : 1800));
+
   const el = document.createElement('div');
   el.className = `pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-lg ${isError ? 'bg-[#9E2E27]' : 'bg-[#1E2D5A]'} text-[#FCFBF8] text-xs font-medium shadow-lg fade-quick`;
-  el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${isError ? 'bg-rose-300' : 'bg-emerald-400'}"></span><span>${esc(msg)}</span>`;
-  box.appendChild(el);
-  setTimeout(() => {
+  el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${isError ? 'bg-rose-300' : 'bg-emerald-400'}"></span><span>${esc(msg)}</span>`;
+
+  let removed = false;
+  const dismiss = () => {
+    if (removed) return;
+    removed = true;
     el.style.opacity = '0';
     el.style.transition = 'opacity 0.2s';
     setTimeout(() => el.remove(), 220);
-  }, isError ? 3200 : 1800);
+  };
+
+  if (opts.actionLabel && typeof opts.onAction === 'function') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = opts.actionLabel;
+    btn.className = 'ml-1 px-2 py-0.5 rounded bg-white/15 hover:bg-white/25 text-[#FBF4E4] text-[11px] font-bold cursor-pointer transition-colors shrink-0';
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      dismiss();
+      opts.onAction();
+    };
+    el.appendChild(btn);
+  }
+
+  box.appendChild(el);
+  setTimeout(dismiss, duration);
 }
 
 function esc(str) {
@@ -832,9 +860,32 @@ function escJs(str) {
 }
 
 function updateStateText(key, val) {
+  const prevVal = state[key] ?? '';
+  if (prevVal === val) return;
+  const labels = {
+    freePeriodMemo: '공강·면학 메모',
+    lessonScratchpad: '수업 자유메모',
+    lifeScratchpad: '일상 자유메모',
+  };
   state[key] = val;
   saveState();
   syncAuxStateDebounced();
+  pushUndoEntry({
+    label: `${labels[key] || '메모'} 수정`,
+    coalesceKey: `aux-text::${key}`,
+    undo: () => {
+      state[key] = prevVal;
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state[key] = val;
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
 }
 
 // 통합 수업 제목 파서: '과목명 (교실명)' 형식일 때만 괄호 안을 교실로 분리, 나머지는 제목 원문 그대로 유지
@@ -1230,6 +1281,7 @@ function renderAll(options = {}) {
   try {
     renderIndexTabs();
     updateSyncIndicator();
+    updateUndoButtonUI();
 
     const animCls = isSameTab ? '' : 'fade-quick';
 
@@ -1385,6 +1437,8 @@ function saveLinkModal(e, scope, linkId) {
 
   const listKey = getLinkListKey(scope);
   if (!Array.isArray(state[listKey])) state[listKey] = [];
+  const prevLinks = deepClone(state[listKey]);
+
   if (linkId) {
     const target = state[listKey].find(x => x.id === linkId);
     if (target) {
@@ -1394,19 +1448,58 @@ function saveLinkModal(e, scope, linkId) {
   } else {
     state[listKey].push({ id: (scope === 'work' ? 'wlnk-' : 'lnk-') + Date.now(), name, url });
   }
+  const nextLinks = deepClone(state[listKey]);
+
   closeModal();
   saveState('링크가 저장되었습니다');
   syncAuxStateDebounced();
   renderAll();
+
+  pushUndoEntry({
+    label: linkId ? `링크 [${name}] 수정` : `링크 [${name}] 추가`,
+    undo: () => {
+      state[listKey] = deepClone(prevLinks);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state[listKey] = deepClone(nextLinks);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
 }
 
 function deleteLinkModal(scope, linkId) {
   const listKey = getLinkListKey(scope);
+  const prevLinks = deepClone(state[listKey] || []);
+  const target = prevLinks.find(x => x.id === linkId);
   state[listKey] = (state[listKey] || []).filter(x => x.id !== linkId);
+  const nextLinks = deepClone(state[listKey]);
+
   closeModal();
-  saveState('링크가 삭제되었습니다');
+  saveState();
   syncAuxStateDebounced();
   renderAll();
+
+  const entryId = pushUndoEntry({
+    label: `링크 [${target?.name || ''}] 삭제`,
+    undo: () => {
+      state[listKey] = deepClone(prevLinks);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state[listKey] = deepClone(nextLinks);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
+  showToast('링크가 삭제되었습니다', { actionLabel: '실행 취소', onAction: () => undoByEntryId(entryId) });
 }
 
 // =========================================================================
@@ -1496,22 +1589,58 @@ function addManagedCategory(e, type) {
     showToast('이미 존재하는 분류 이름입니다');
     return;
   }
+  const prevCats = deepClone(state[cfg.listKey]);
   state[cfg.listKey].push({ id: cfg.idPrefix + Date.now(), name, color });
+  const nextCats = deepClone(state[cfg.listKey]);
   saveState(`분류 [${name}]가 추가됨`);
   syncCategoriesToNotion(type);
   renderAll();
   window._refreshActiveCatModal?.();
+
+  pushUndoEntry({
+    label: `분류 [${name}] 추가`,
+    undo: () => {
+      state[cfg.listKey] = deepClone(prevCats);
+      saveState();
+      syncCategoriesToNotion(type);
+      renderAll();
+    },
+    redo: () => {
+      state[cfg.listKey] = deepClone(nextCats);
+      saveState();
+      syncCategoriesToNotion(type);
+      renderAll();
+    },
+  });
 }
 
 function changeManagedCategoryColor(type, catId, newColor) {
   const cfg = CATEGORY_CONFIG[type];
   const cat = state[cfg.listKey].find(c => c.id === catId);
   if (!cat) return;
+  const prevCats = deepClone(state[cfg.listKey]);
   cat.color = newColor;
+  const nextCats = deepClone(state[cfg.listKey]);
   saveState();
   syncCategoriesToNotion(type);
   renderAll();
   window._refreshActiveCatModal?.();
+
+  pushUndoEntry({
+    label: `분류 [${cat.name}] 색상 변경`,
+    undo: () => {
+      state[cfg.listKey] = deepClone(prevCats);
+      saveState();
+      syncCategoriesToNotion(type);
+      renderAll();
+    },
+    redo: () => {
+      state[cfg.listKey] = deepClone(nextCats);
+      saveState();
+      syncCategoriesToNotion(type);
+      renderAll();
+    },
+  });
 }
 
 function deleteManagedCategory(type, catId) {
@@ -1520,6 +1649,10 @@ function deleteManagedCategory(type, catId) {
   const target = state[cfg.listKey].find(c => c.id === catId);
   if (!target) return;
 
+  const prevCats = deepClone(state[cfg.listKey]);
+  const prevItemTags = state[cfg.itemsKey].map(item => ({ id: item.id, val: item[cfg.itemField] }));
+  const prevFilter = state[cfg.filterKey];
+
   state[cfg.listKey] = state[cfg.listKey].filter(c => c.id !== catId);
   const fallbackName = state[cfg.listKey][0].name;
   state[cfg.itemsKey].forEach(item => {
@@ -1527,19 +1660,63 @@ function deleteManagedCategory(type, catId) {
   });
   if (state[cfg.filterKey] === target.name) state[cfg.filterKey] = '전체';
 
-  saveState(`분류가 삭제되고 기존 ${cfg.itemLabel}는 [${fallbackName}]로 이동됨`);
+  const nextCats = deepClone(state[cfg.listKey]);
+  saveState();
   syncCategoriesToNotion(type);
   renderAll();
   window._refreshActiveCatModal?.();
+
+  const entryId = pushUndoEntry({
+    label: `분류 [${target.name}] 삭제`,
+    undo: () => {
+      state[cfg.listKey] = deepClone(prevCats);
+      const map = new Map(prevItemTags.map(x => [x.id, x.val]));
+      state[cfg.itemsKey].forEach(item => {
+        if (map.has(item.id)) item[cfg.itemField] = map.get(item.id);
+      });
+      state[cfg.filterKey] = prevFilter;
+      saveState();
+      syncCategoriesToNotion(type);
+      renderAll();
+    },
+    redo: () => {
+      state[cfg.listKey] = deepClone(nextCats);
+      state[cfg.itemsKey].forEach(item => {
+        if (item[cfg.itemField] === target.name) item[cfg.itemField] = fallbackName;
+      });
+      if (state[cfg.filterKey] === target.name) state[cfg.filterKey] = '전체';
+      saveState();
+      syncCategoriesToNotion(type);
+      renderAll();
+    },
+  });
+  showToast(`분류 [${target.name}] 삭제됨`, { actionLabel: '실행 취소', onAction: () => undoByEntryId(entryId) });
 }
 
-
 function resetLifeCategoriesToPreset() {
+  const prevCats = deepClone(state.lifeCategories);
   state.lifeCategories = getDefaultLifeCategories();
+  const nextCats = deepClone(state.lifeCategories);
   saveState('일상 7개 분류(빨·주·노·초·파·보·분)가 적용되었습니다');
   syncCategoriesToNotion('life');
   renderAll();
   window._refreshActiveCatModal?.();
+
+  pushUndoEntry({
+    label: '일상 7분류 프리셋 적용',
+    undo: () => {
+      state.lifeCategories = deepClone(prevCats);
+      saveState();
+      syncCategoriesToNotion('life');
+      renderAll();
+    },
+    redo: () => {
+      state.lifeCategories = deepClone(nextCats);
+      saveState();
+      syncCategoriesToNotion('life');
+      renderAll();
+    },
+  });
 }
 
 // =========================================================================
@@ -1682,8 +1859,237 @@ function closeModal() {
   m.classList.remove('flex');
 }
 
+// =========================================================================
+// 8.5. UNDO / REDO HISTORY STACK (30 STEPS) & 5-SEC DELAYED DELETE QUEUE
+// =========================================================================
+const UNDO_MAX_STEPS = 30;
+const DELETE_GRACE_MS = 5000;
+const undoStack = [];
+const redoStack = [];
+const pendingDeletes = new Map(); // key -> { timerId, commitFn, committed }
+let isUndoRedoExecuting = false;
+let undoSeqCounter = 1;
+
+function deepClone(obj) {
+  if (obj === undefined || obj === null) return obj;
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function updateUndoButtonUI() {
+  const btn = document.getElementById('btn-undo-flag');
+  const badge = document.getElementById('undo-count-badge');
+  if (!btn) return;
+  const count = undoStack.length;
+  if (count > 0) {
+    const topLabel = undoStack[count - 1]?.label || '';
+    btn.classList.remove('opacity-45');
+    btn.title = `실행 취소: ${topLabel} (Ctrl+Z · ${count}단계)`;
+    if (badge) {
+      badge.textContent = count > 9 ? '9+' : String(count);
+      badge.classList.remove('hidden');
+      badge.classList.add('flex');
+    }
+  } else {
+    btn.classList.add('opacity-45');
+    btn.title = '실행 취소할 작업 없음 (Ctrl+Z)';
+    if (badge) {
+      badge.textContent = '';
+      badge.classList.add('hidden');
+      badge.classList.remove('flex');
+    }
+  }
+}
+
+function pushUndoEntry(entry) {
+  if (isUndoRedoExecuting || !entry || typeof entry.undo !== 'function') return null;
+  const now = Date.now();
+  if (entry.coalesceKey && undoStack.length > 0) {
+    const top = undoStack[undoStack.length - 1];
+    if (top.coalesceKey === entry.coalesceKey && (now - top.timestamp) < 4000) {
+      top.timestamp = now;
+      top.label = entry.label || top.label;
+      if (typeof entry.redo === 'function') top.redo = entry.redo;
+      updateUndoButtonUI();
+      return top.id;
+    }
+  }
+
+  const id = `undo-${now}-${undoSeqCounter++}`;
+  undoStack.push({
+    id,
+    label: entry.label || '최근 작업',
+    undo: entry.undo,
+    redo: entry.redo || null,
+    coalesceKey: entry.coalesceKey || null,
+    timestamp: now,
+  });
+  if (undoStack.length > UNDO_MAX_STEPS) {
+    undoStack.shift();
+  }
+  redoStack.length = 0;
+  updateUndoButtonUI();
+  return id;
+}
+
+async function performUndo() {
+  if (isUndoRedoExecuting) return;
+  if (undoStack.length === 0) {
+    showToast('되돌릴 작업이 없습니다');
+    return;
+  }
+  const entry = undoStack.pop();
+  isUndoRedoExecuting = true;
+  updateUndoButtonUI();
+  try {
+    await Promise.resolve(entry.undo());
+    if (typeof entry.redo === 'function') {
+      redoStack.push(entry);
+      if (redoStack.length > UNDO_MAX_STEPS) redoStack.shift();
+    }
+    showToast(`실행 취소: ${entry.label}`);
+  } catch (err) {
+    console.error('실행 취소 오류:', err);
+    showToast('실행 취소 실패: ' + (err?.message || err), true);
+  } finally {
+    isUndoRedoExecuting = false;
+    updateUndoButtonUI();
+  }
+}
+
+async function performRedo() {
+  if (isUndoRedoExecuting) return;
+  if (redoStack.length === 0) {
+    showToast('다시 실행할 작업이 없습니다');
+    return;
+  }
+  const entry = redoStack.pop();
+  isUndoRedoExecuting = true;
+  updateUndoButtonUI();
+  try {
+    await Promise.resolve(entry.redo());
+    undoStack.push(entry);
+    if (undoStack.length > UNDO_MAX_STEPS) undoStack.shift();
+    showToast(`다시 실행: ${entry.label}`);
+  } catch (err) {
+    console.error('다시 실행 오류:', err);
+    showToast('다시 실행 실패: ' + (err?.message || err), true);
+  } finally {
+    isUndoRedoExecuting = false;
+    updateUndoButtonUI();
+  }
+}
+
+async function undoByEntryId(entryId) {
+  if (!entryId || isUndoRedoExecuting) return;
+  const idx = undoStack.findIndex(x => x.id === entryId);
+  if (idx === -1) {
+    showToast('이미 취소되었거나 만료된 작업입니다');
+    return;
+  }
+  const [entry] = undoStack.splice(idx, 1);
+  isUndoRedoExecuting = true;
+  updateUndoButtonUI();
+  try {
+    await Promise.resolve(entry.undo());
+    if (typeof entry.redo === 'function') {
+      redoStack.push(entry);
+      if (redoStack.length > UNDO_MAX_STEPS) redoStack.shift();
+    }
+    showToast(`복원됨: ${entry.label}`);
+  } catch (err) {
+    console.error('복원 오류:', err);
+    showToast('복원 실패: ' + (err?.message || err), true);
+  } finally {
+    isUndoRedoExecuting = false;
+    updateUndoButtonUI();
+  }
+}
+
+function scheduleDelayedDelete(key, commitFn, delayMs = DELETE_GRACE_MS) {
+  if (pendingDeletes.has(key)) {
+    clearTimeout(pendingDeletes.get(key).timerId);
+    pendingDeletes.delete(key);
+  }
+  const rec = {
+    timerId: null,
+    commitFn,
+    committed: false,
+  };
+  rec.timerId = setTimeout(async () => {
+    pendingDeletes.delete(key);
+    rec.committed = true;
+    try {
+      await Promise.resolve(commitFn());
+    } catch (err) {
+      console.error(`지연 삭제 동기화 오류 [${key}]:`, err);
+      showToast('삭제 동기화 실패: ' + (err?.message || err), true);
+    }
+  }, delayMs);
+  pendingDeletes.set(key, rec);
+  return rec;
+}
+
+function cancelDelayedDelete(key) {
+  const rec = pendingDeletes.get(key);
+  if (!rec) return false;
+  clearTimeout(rec.timerId);
+  pendingDeletes.delete(key);
+  return true;
+}
+
+async function flushPendingDeletes() {
+  if (pendingDeletes.size === 0) return;
+  const entries = Array.from(pendingDeletes.entries());
+  pendingDeletes.clear();
+  for (const [key, rec] of entries) {
+    clearTimeout(rec.timerId);
+    if (!rec.committed) {
+      rec.committed = true;
+      try {
+        await Promise.resolve(rec.commitFn());
+      } catch (err) {
+        console.error(`삭제 즉시 반영 오류 [${key}]:`, err);
+      }
+    }
+  }
+}
+
+function isTextInputElement(el) {
+  if (!el) return false;
+  const tag = el.tagName;
+  if (tag === 'TEXTAREA') return true;
+  if (tag === 'INPUT') {
+    const t = String(el.type || 'text').toLowerCase();
+    return !['checkbox', 'radio', 'button', 'submit', 'reset'].includes(t);
+  }
+  return Boolean(el.isContentEditable);
+}
+
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeModal();
+  if (e.key === 'Escape') {
+    closeModal();
+    return;
+  }
+
+  // Global Undo (Ctrl+Z / Cmd+Z) & Redo (Ctrl+Y / Ctrl+Shift+Z / Cmd+Shift+Z)
+  // Uses e.code so shortcuts work identically in Korean IME mode.
+  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+    if (isTextInputElement(document.activeElement)) return;
+    if (e.code === 'KeyZ' && !e.shiftKey) {
+      e.preventDefault();
+      performUndo();
+    } else if (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey)) {
+      e.preventDefault();
+      performRedo();
+    }
+  }
+});
+
+window.addEventListener('beforeunload', (e) => {
+  if (pendingDeletes.size > 0 || syncMeta.pendingCount > 0) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
 });
 
 // =========================================================================
