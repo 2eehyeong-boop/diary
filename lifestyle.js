@@ -18,6 +18,11 @@ function safeNormalizeLifeTag(tag) {
   return FALLBACK_LIFE_TAG_MAP[raw] || raw;
 }
 
+function safeNormalizeDailyLogs(logs) {
+  if (typeof normalizeDailyLogs === 'function') return normalizeDailyLogs(logs);
+  return Array.from({ length: 7 }, (_, i) => String((logs && logs[i]) ?? ''));
+}
+
 const CULTURE_GENRES = ['영화', '음악', '전시', '공연', '게임', '시리즈'];
 
 const LIFE_SCHEMAS = {
@@ -477,11 +482,14 @@ function renderLifestyle() {
     state.selectedLifeNoteId = selectedNote.id;
   }
 
-  // COL 1 (24%): 주간 목표 + 주간 결산 / 주간 루틴(밀착형) / 자유메모
+  const dailyLogs = safeNormalizeDailyLogs(state.dailyLogs);
+  const todayDow = NOW_DATE.getDay();
+
+  // COL 1 (25%): 주간 목표 / 주간 루틴 / 하루 기록(일~토 2줄) / 자유메모
   const col1 = `
-    <section class="w-full lg:w-[24%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2.5 lg:overflow-hidden min-w-0">
+    <section class="w-full lg:w-[25%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
       <!-- 1. 주간 목표 + 주간 결산 -->
-      <div class="bg-white border border-[#E5E0D5] rounded-xl p-2.5 space-y-1.5 shrink-0">
+      <div class="bg-white border border-[#E5E0D5] rounded-xl p-2 space-y-1.5 shrink-0">
         <div class="flex items-center justify-between">
           <h3 class="text-xs font-bold text-[#1E2D5A]">주간 목표</h3>
           <button type="button" onclick="archiveWeeklySettlement()"
@@ -490,7 +498,7 @@ function renderLifestyle() {
           </button>
         </div>
         <div data-scroll-key="life-goal-tags" onclick="document.getElementById('weekly-goal-tag-input')?.focus()"
-          class="min-h-[44px] max-h-[72px] overflow-y-auto paper-scroll p-1.5 rounded-lg bg-[#FCFBF7] border border-[#EFECE4] flex flex-wrap items-center gap-1 cursor-text">
+          class="min-h-[38px] max-h-[60px] overflow-y-auto paper-scroll p-1.5 rounded-lg bg-[#FCFBF7] border border-[#EFECE4] flex flex-wrap items-center gap-1 cursor-text">
           ${goalTags.map(g => `
             <button type="button" onclick="event.stopPropagation(); deleteWeeklyGoalTag('${escJs(g.id)}')" title="클릭하여 삭제"
               class="group inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#FBF4E4] text-[#6E5112] border border-[#EAD9AF] hover:bg-[#FCEAE8] hover:text-[#B43C35] hover:border-[#F2C8C4] transition-colors cursor-pointer">
@@ -507,12 +515,12 @@ function renderLifestyle() {
       </div>
 
       <!-- 2. 주간 루틴 -->
-      <div class="bg-white border border-[#E5E0D5] rounded-xl p-2.5 space-y-1.5 shrink-0">
+      <div class="bg-white border border-[#E5E0D5] rounded-xl p-2 space-y-1 shrink-0">
         <div class="flex items-center justify-between">
           <h3 class="text-xs font-bold text-[#1E2D5A]">주간 루틴</h3>
           <button type="button" onclick="addLifeTracker()" class="px-2 py-0.5 rounded-md border border-[#E5E0D5] bg-[#F6F4EE] hover:bg-[#EAE6DC] text-[10.5px] font-semibold text-[#4E4A43] cursor-pointer">+ 루틴</button>
         </div>
-        <div id="life-routine-scroll" class="max-h-[175px] overflow-y-auto paper-scroll pr-0.5">
+        <div id="life-routine-scroll" class="max-h-[135px] overflow-y-auto paper-scroll pr-0.5">
           <table class="w-full text-xs border-collapse table-fixed">
             <thead class="sticky top-0 bg-white z-10 text-[10px] text-[#6B6760] border-b border-[#EFECE4]">
               <tr>
@@ -554,12 +562,43 @@ function renderLifestyle() {
         </div>
       </div>
 
-      <!-- 3. 자유메모 -->
-      <div class="flex-1 min-h-[160px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col overflow-hidden">
+      <!-- 3. 하루 기록 (일~토 각 2줄, 주간 결산 시 이번 주 회고로 자동 취합 후 초기화) -->
+      <div class="flex-initial min-h-[175px] bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-col gap-1 overflow-hidden">
+        <div class="flex items-center justify-between shrink-0">
+          <h3 class="text-xs font-bold text-[#1E2D5A]">하루 기록</h3>
+          <span class="text-[9.5px] text-[#99948B]">결산 시 회고 연동</span>
+        </div>
+        <div data-scroll-key="life-daily-logs" class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1 pr-0.5">
+          ${days.map((d, dIdx) => {
+            const isToday = dIdx === todayDow;
+            const dayCls = isToday
+              ? 'bg-[#1E2D5A] text-white'
+              : dIdx === 0
+                ? 'bg-[#FCEAE8] text-[#C85A53]'
+                : dIdx === 6
+                  ? 'bg-[#E8EFFA] text-[#4A749C]'
+                  : 'bg-[#F2EFE8] text-[#5E5A53]';
+            return `
+              <div class="flex items-stretch gap-1.5 rounded-lg p-1 transition-colors ${isToday ? 'bg-[#FBF6E8] ring-1 ring-[#DFC78C]' : 'bg-[#FCFBF7] border border-[#EFECE4]'}">
+                <div class="w-5 shrink-0 flex flex-col items-center justify-center">
+                  <span class="w-5 h-5 rounded-md text-[10px] font-bold flex items-center justify-center ${dayCls}">${d}</span>
+                </div>
+                <textarea id="life-daily-log-${dIdx}" rows="2"
+                  oninput="updateDailyLog(${dIdx}, this.value)"
+                  placeholder="${d}요일 기록..."
+                  class="flex-1 min-w-0 resize-none text-[11px] leading-[1.35] bg-transparent text-[#2C2B28] placeholder-[#B5AFA5] py-0.5 px-1 rounded focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#1E2D5A]/30 paper-scroll">${esc(dailyLogs[dIdx] || '')}</textarea>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <!-- 4. 자유메모 -->
+      <div class="flex-1 min-h-[84px] bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-col overflow-hidden">
         <textarea id="life-scratchpad-box"
           oninput="updateStateText('lifeScratchpad', this.value)"
           placeholder="떠오르는 생각, 장보기 메모, 읽고 싶은 책 등 무엇이든 자유롭게 적어두세요..."
-          class="flex-1 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(state.lifeScratchpad || '')}</textarea>
+          class="flex-1 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(state.lifeScratchpad || '')}</textarea>
       </div>
     </section>
   `;
@@ -572,9 +611,9 @@ function renderLifestyle() {
       : (lifeCats.some(c => c.name === '일상') ? '일상' : (lifeCats[0]?.name || '일상')));
   const quickTargetBadgeCls = getCategoryBadgeClass(lifeCats, quickTargetTag);
 
-  // COL 2 (43%): 일상 아카이브 (원클릭 무지개 7색 버튼 필터 + 월별 필터 & 컴팩트 5열 3:4 카드 그리드)
+  // COL 2 (42%): 일상 아카이브 (원클릭 무지개 7색 버튼 필터 + 월별 필터 & 컴팩트 5열 3:4 카드 그리드)
   const col2 = `
-    <section class="w-full lg:w-[43%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
+    <section class="w-full lg:w-[42%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1.5 shrink-0">
         <h2 class="text-base font-bold text-[#1E2D5A]">일상 기록</h2>
         <div class="flex items-center gap-1.5">
@@ -1030,6 +1069,13 @@ function deleteWeeklyGoalTag(id) {
   renderAll();
 }
 
+function updateDailyLog(dayIdx, val) {
+  state.dailyLogs = safeNormalizeDailyLogs(state.dailyLogs);
+  state.dailyLogs[dayIdx] = val;
+  saveState();
+  syncAuxStateDebounced();
+}
+
 async function archiveWeeklySettlement() {
   const days = ['일', '월', '화', '수', '목', '금', '토'];
   const title = getMonthWeekLabel(TODAY_STR);
@@ -1052,10 +1098,20 @@ async function archiveWeeklySettlement() {
       }).join('\n')
     : '• 등록된 주간 루틴 없음';
 
+  const dailyLogText = safeNormalizeDailyLogs(state.dailyLogs)
+    .map((txt, idx) => {
+      const clean = String(txt || '').trim();
+      if (!clean) return '';
+      const indented = clean.replace(/\r?\n/g, '\n  ');
+      return `• ${days[idx]}: ${indented}`;
+    })
+    .filter(Boolean)
+    .join('\n');
+
   const body = serializeLifeNoteData('주간결산', {
     '주간 목표': goalText,
     '루틴 달성기록': routineText,
-    '이번 주 회고': '',
+    '이번 주 회고': dailyLogText,
     '다음 주 다짐': '',
   });
 
@@ -1077,15 +1133,16 @@ async function archiveWeeklySettlement() {
   state.lifeTrackers.forEach(tr => {
     tr.days = [false, false, false, false, false, false, false];
   });
+  state.dailyLogs = ['', '', '', '', '', '', ''];
 
-  saveState(`[${title}] 저장 및 루틴 체크 초기화 완료`);
+  saveState(`[${title}] 저장 및 루틴·하루 기록 초기화 완료`);
   renderAll();
 
   if (isLiveMode()) {
     try {
       const [res] = await Promise.all([
         callGasApi('createLifeNote', newNote),
-        callGasApi('saveAuxState', { lifeTrackers: state.lifeTrackers }),
+        callGasApi('saveAuxState', { lifeTrackers: state.lifeTrackers, dailyLogs: state.dailyLogs }),
       ]);
       if (res?.note) {
         const oldId = newNote.id;

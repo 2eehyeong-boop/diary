@@ -269,6 +269,7 @@ function syncAuxStateDebounced() {
       lifeScratchpad: state.lifeScratchpad,
       weeklyGoalTags: state.weeklyGoalTags,
       lifeTrackers: state.lifeTrackers,
+      dailyLogs: normalizeDailyLogs(state.dailyLogs),
     });
   }, 1000);
 }
@@ -340,6 +341,9 @@ function applyBootstrapData(data) {
         name: String(tr?.name || '루틴'),
         days: normalizeTrackerDays(tr?.days)
       }));
+    }
+    if (Array.isArray(data.auxState.dailyLogs)) {
+      state.dailyLogs = normalizeDailyLogs(data.auxState.dailyLogs);
     }
   }
 
@@ -629,6 +633,7 @@ function getEmptyLiveState() {
       { name: '루틴 2', days: [false, false, false, false, false, false, false] },
       { name: '루틴 3', days: [false, false, false, false, false, false, false] },
     ],
+    dailyLogs: ['', '', '', '', '', '', ''],
     lifeCategories: getDefaultLifeCategories(),
     lifeNotes: [],
   };
@@ -717,6 +722,10 @@ function normalizeTrackerDays(days) {
   return Array.from({ length: 7 }, (_, i) => Boolean(days && days[i]));
 }
 
+function normalizeDailyLogs(logs) {
+  return Array.from({ length: 7 }, (_, i) => String((logs && logs[i]) ?? ''));
+}
+
 function loadState() {
   const storageKey = isLiveMode() ? LIVE_CACHE_KEY : DEMO_STORAGE_KEY;
   const defaults = isLiveMode() ? getEmptyLiveState() : getDemoState();
@@ -766,6 +775,7 @@ function loadState() {
       name: String(tr?.name || '새 루틴'),
       days: normalizeTrackerDays(tr?.days)
     }));
+    merged.dailyLogs = normalizeDailyLogs(merged.dailyLogs);
     return merged;
   } catch (e) {
     return defaults;
