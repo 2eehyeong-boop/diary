@@ -103,8 +103,8 @@ const LIFE_SCHEMAS = {
       { type: 'textarea', key: '구매처', label: '구매처', placeholder: '구매처 · 옵션 · 링크 등...' },
     ],
     sections: [
-      { key: '구매 이유', label: '구매 이유', pct: 35, placeholder: '구매 계기, 비교한 대안, 선택한 이유...' },
-      { key: '사용후기', label: '사용후기', pct: 65, placeholder: '실제 사용해 본 장단점과 재구매 의사...' },
+      { key: '구매 이유', label: '구매 이유', pct: 60, placeholder: '구매 계기, 비교한 대안, 선택한 이유...' },
+      { key: '사용후기', label: '사용후기', pct: 40, placeholder: '실제 사용해 본 장단점과 재구매 의사...' },
     ],
     primarySection: '사용후기',
     summaryKey: '금액',
@@ -153,6 +153,7 @@ let lifeQuickAddTagOverride = null;
 let lifeProjectAddOpen = false;
 let draggedLifeProjectId = null;
 let lifeProjectDropPos = 'before';
+let lifePhotoUploadingNoteId = null;
 
 function getLifeSchema(tag) {
   const norm = safeNormalizeLifeTag(tag);
@@ -799,13 +800,17 @@ function renderLifestyle() {
                 const subChip = !hasPhoto ? getLifeCardSummaryChip(n) : '';
                 const notePid = getLifeNoteProjectId(n);
                 const noteProjName = notePid ? (projectById.get(notePid)?.name || '') : '';
-                const cardTitleTooltip = noteProjName ? `[${noteProjName}] ${n.title}` : n.title;
+                const dateShort = (n.date || '').slice(5);
+                const cardTitleTooltip = `${n.date ? n.date + ' · ' : ''}${noteProjName ? '[' + noteProjName + '] ' : ''}${n.title}`;
                 if (hasPhoto) {
                   return `
                     <div onclick="selectLifeNote('${escJs(n.id)}')"
                       title="${esc(cardTitleTooltip)}"
                       class="aspect-[3/4] rounded-lg overflow-hidden cursor-pointer relative group border transition-all bg-[#F2EFE8] ${isSelected ? 'border-[#1E2D5A] ring-2 ring-[#1E2D5A]/35' : 'border-[#E5E0D5] hover:border-[#1E2D5A]/45'}">
-                      <span class="absolute top-1 left-1 z-10 text-[8px] font-bold px-1 py-[1px] rounded truncate max-w-[calc(100%-8px)] shadow-sm ${catBadgeCls}">${esc(normTag)}</span>
+                      <div class="absolute top-1 left-1 right-1 z-10 flex items-center gap-1 min-w-0 pointer-events-none">
+                        <span class="text-[8px] font-bold px-1 py-[1px] rounded truncate shadow-sm shrink-0 max-w-[56%] leading-tight ${catBadgeCls}">${esc(normTag)}</span>
+                        ${dateShort ? `<span class="text-[8px] font-semibold px-1 py-[1px] rounded bg-black/55 text-white/95 shadow-sm shrink-0 leading-tight">${esc(dateShort)}</span>` : ''}
+                      </div>
                       <img src="${esc(displayImg)}" alt="${esc(n.title)}"
                         onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden'); this.nextElementSibling.classList.add('flex');"
                         class="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-200" />
@@ -822,9 +827,9 @@ function renderLifestyle() {
                   <div onclick="selectLifeNote('${escJs(n.id)}')"
                     title="${esc(cardTitleTooltip)}"
                     class="aspect-[3/4] rounded-lg p-1.5 cursor-pointer transition-all border flex flex-col justify-between overflow-hidden ${isSelected ? 'bg-[#F4F7FC] border-[#1E2D5A] ring-2 ring-[#1E2D5A]/25' : 'bg-white border-[#E5E0D5] hover:border-[#1E2D5A]/40'}">
-                    <div class="flex flex-col items-start gap-0.5 min-w-0 w-full">
-                      <span class="text-[8px] font-bold px-1 py-[1px] rounded truncate max-w-full ${catBadgeCls}">${esc(normTag)}</span>
-                      <span class="text-[8px] text-[#99948B] pl-0.5">${(n.date || '').slice(5)}</span>
+                    <div class="flex items-center gap-1 min-w-0 w-full">
+                      <span class="text-[8px] font-bold px-1 py-[1px] rounded truncate shrink-0 max-w-[58%] leading-tight ${catBadgeCls}">${esc(normTag)}</span>
+                      ${dateShort ? `<span class="text-[8px] font-medium text-[#8C867C] shrink-0 leading-tight">${esc(dateShort)}</span>` : ''}
                     </div>
                     <div class="mt-auto w-full space-y-0.5">
                       ${(!activeProject && noteProjName) ? `<div class="text-[8px] font-semibold text-[#1E2D5A]/75 truncate">${esc(noteProjName)}</div>` : (subChip ? `<div class="text-[8px] font-medium text-[#8C867C] truncate">${esc(subChip)}</div>` : '')}
@@ -897,38 +902,71 @@ function renderLifestyle() {
               ${renderLifeTopRowsHtml(selectedNote.id, schema, data)}
             </div>
 
-            <!-- Row 6: Photo URL + Open Link -->
+            <!-- Row 6: Direct Photo Upload + URL Input + Open/Clear -->
             <div class="flex items-center gap-1 h-[28px] shrink-0">
-              <input id="ln-detail-photo" type="url" value="${esc(selectedNote.photoUrl || '')}"
-                onchange="updateSelectedLifeNoteField('${escJs(selectedNote.id)}', 'photoUrl', this.value, true)"
-                placeholder="사진 URL (구글 포토 등)..."
+              <input id="ln-photo-file-input" type="file" accept="image/*" class="hidden"
+                onchange="handleLifePhotoFileChange(event, '${escJs(selectedNote.id)}')" />
+              <button type="button" onclick="triggerLifePhotoFilePicker()"
+                title="PC/모바일 사진 직접 첨부 (구글 드라이브 자동 저장 · Ctrl+V 및 드래그 지원)"
+                class="h-full px-2 rounded-lg border border-[#1E2D5A]/30 bg-[#EEF3FA] hover:bg-[#DCE6F5] text-[10.5px] font-bold text-[#1E2D5A] inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors">
+                + 첨부
+              </button>
+              <input id="ln-detail-photo" type="text" value="${esc(selectedNote.photoUrl && selectedNote.photoUrl.startsWith('data:') ? '' : (selectedNote.photoUrl || ''))}"
+                onchange="updateSelectedLifeNoteField('${escJs(selectedNote.id)}', 'photoUrl', this.value.trim(), true)"
+                placeholder="${selectedNote.photoUrl && selectedNote.photoUrl.startsWith('data:') ? '로컬 첨부 사진 저장됨' : '또는 사진 URL 붙여넣기...'}"
                 class="flex-1 min-w-0 h-full text-[11px] bg-[#FCFBF7] border border-[#EFECE4] rounded-lg px-2 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]" />
-              ${selectedNote.photoUrl ? `
+              ${selectedNote.photoUrl && !selectedNote.photoUrl.startsWith('data:') ? `
                 <a href="${esc(selectedNote.photoUrl)}" target="_blank" rel="noopener noreferrer" title="새 창에서 원본 사진 열기"
-                  class="h-full px-2 rounded-lg border border-[#E5E0D5] bg-[#F6F4EE] hover:bg-[#EAE6DC] text-[10.5px] font-bold text-[#1E2D5A] inline-flex items-center justify-center shrink-0">↗</a>
+                  class="h-full px-1.5 rounded-lg border border-[#E5E0D5] bg-[#F6F4EE] hover:bg-[#EAE6DC] text-[10.5px] font-bold text-[#1E2D5A] inline-flex items-center justify-center shrink-0">↗</a>
               ` : ''}
             </div>
           </div>
 
-          <!-- Right Pure 3:4 Thumbnail -->
-          <div class="h-[212px] xl:h-[224px] aspect-[3/4] shrink-0 rounded-xl overflow-hidden border border-[#E5E0D5] bg-[#FAF9F5] relative flex items-center justify-center">
+          <!-- Right Pure 3:4 Thumbnail (Click / Drag-and-Drop / Ctrl+V Paste Upload) -->
+          <div id="ln-photo-dropzone"
+            ondragover="handleLifePhotoDragOver(event)"
+            ondragleave="handleLifePhotoDragLeave(event)"
+            ondrop="handleLifePhotoDrop(event, '${escJs(selectedNote.id)}')"
+            class="h-[212px] xl:h-[224px] aspect-[3/4] shrink-0 rounded-xl overflow-hidden border border-[#E5E0D5] bg-[#FAF9F5] relative flex items-center justify-center group transition-all">
             ${selectedDisplayImg ? `
-              <a href="${esc(selectedNote.photoUrl || selectedDisplayImg)}" target="_blank" rel="noopener noreferrer" title="클릭하여 원본 사진 열기" class="block w-full h-full group">
-                <img src="${esc(selectedDisplayImg)}" alt="${esc(selectedNote.title)}"
-                  onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden'); this.nextElementSibling.classList.add('flex');"
-                  class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200" />
-                <div class="hidden w-full h-full flex-col items-center justify-center p-2 text-center text-[#8C867C] gap-1">
-                  <span class="text-lg">🖼️</span>
-                  <span class="text-[9.5px] leading-tight">미리보기 불가<br/>클릭해 열기</span>
+              ${selectedDisplayImg.startsWith('data:') ? `
+                <div class="block w-full h-full">
+                  <img src="${esc(selectedDisplayImg)}" alt="${esc(selectedNote.title)}"
+                    class="w-full h-full object-cover" />
                 </div>
-              </a>
+              ` : `
+                <a href="${esc(selectedNote.photoUrl || selectedDisplayImg)}" target="_blank" rel="noopener noreferrer" title="클릭하여 원본 사진 열기 (드래그해 사진 교체 가능)" class="block w-full h-full">
+                  <img src="${esc(selectedDisplayImg)}" alt="${esc(selectedNote.title)}"
+                    onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden'); this.nextElementSibling.classList.add('flex');"
+                    class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200" />
+                  <div class="hidden w-full h-full flex-col items-center justify-center p-2 text-center text-[#8C867C] gap-1">
+                    <span class="text-lg">🖼️</span>
+                    <span class="text-[9.5px] leading-tight">미리보기 불가<br/>클릭해 열기</span>
+                  </div>
+                </a>
+              `}
+              <div class="absolute bottom-1.5 right-1.5 z-10 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button type="button" onclick="event.stopPropagation(); triggerLifePhotoFilePicker()" title="다른 사진으로 변경"
+                  class="px-1.5 py-0.5 rounded bg-black/70 hover:bg-black/85 text-white text-[9.5px] font-semibold cursor-pointer">변경</button>
+                <button type="button" onclick="event.stopPropagation(); clearSelectedLifePhoto('${escJs(selectedNote.id)}')" title="첨부 사진 제거"
+                  class="px-1.5 py-0.5 rounded bg-[#A8322B]/85 hover:bg-[#A8322B] text-white text-[9.5px] font-semibold cursor-pointer">✕</button>
+              </div>
             ` : `
-              <button type="button" onclick="document.getElementById('ln-detail-photo')?.focus()"
-                class="w-full h-full flex flex-col items-center justify-center p-2 text-center text-[#A8A298] hover:text-[#6B6760] hover:bg-[#F3F0E9] transition-colors cursor-pointer gap-1">
-                <span class="text-xl opacity-60">🖼️</span>
-                <span class="text-[9.5px] font-medium leading-tight">3:4 썸네일<br/>URL 입력</span>
+              <button type="button" onclick="triggerLifePhotoFilePicker()"
+                class="w-full h-full flex flex-col items-center justify-center p-2 text-center text-[#A8A298] hover:text-[#1E2D5A] hover:bg-[#EEF3FA]/70 transition-colors cursor-pointer gap-1">
+                <span class="text-xl opacity-70">📷</span>
+                <span class="text-[10px] font-bold leading-tight">사진 첨부</span>
+                <span class="text-[8.5px] opacity-80 leading-tight">클릭 · 드래그<br/>Ctrl+V 붙여넣기</span>
               </button>
             `}
+            ${lifePhotoUploadingNoteId === selectedNote.id ? `
+              <div class="absolute inset-0 z-20 bg-[#1E2D5A]/55 backdrop-blur-[1px] flex flex-col items-center justify-center gap-1.5 text-white">
+                <svg class="w-5 h-5 spin-sync" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span class="text-[10px] font-bold">드라이브 업로드 중...</span>
+              </div>
+            ` : ''}
           </div>
         </div>
 
@@ -1991,8 +2029,11 @@ async function saveToastLifeNoteDetail(id) {
   if (tEl && tEl.value.trim()) note.title = tEl.value.trim();
   if (pEl) {
     const newUrl = pEl.value.trim();
-    if (note.photoUrl !== newUrl) note.resolvedPhotoUrl = newUrl;
-    note.photoUrl = newUrl;
+    const isLocalDataImg = Boolean(note.photoUrl && note.photoUrl.startsWith('data:'));
+    if (!(isLocalDataImg && newUrl === '')) {
+      if (note.photoUrl !== newUrl) note.resolvedPhotoUrl = newUrl;
+      note.photoUrl = newUrl;
+    }
   }
 
   note.body = serializeLifeNoteData(normTag, data);
@@ -2080,3 +2121,248 @@ async function deleteSelectedLifeNote(id) {
     onAction: () => undoByEntryId(entryId),
   });
 }
+
+
+// =========================================================================
+// DIRECT PHOTO ATTACHMENT (CLICK / DRAG-DROP / CTRL+V -> GOOGLE DRIVE UPLOAD)
+// =========================================================================
+function triggerLifePhotoFilePicker() {
+  const inp = document.getElementById('ln-photo-file-input');
+  if (inp) {
+    inp.value = '';
+    inp.click();
+  }
+}
+
+function handleLifePhotoFileChange(e, noteId) {
+  const file = e.target?.files?.[0];
+  if (!file) return;
+  attachLifePhotoFile(noteId, file);
+}
+
+function handleLifePhotoDragOver(e) {
+  if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  e.currentTarget.classList.add('ring-2', 'ring-[#1E2D5A]', 'bg-[#EEF3FA]', 'border-dashed');
+}
+
+function handleLifePhotoDragLeave(e) {
+  e.currentTarget.classList.remove('ring-2', 'ring-[#1E2D5A]', 'bg-[#EEF3FA]', 'border-dashed');
+}
+
+function handleLifePhotoDrop(e, noteId) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('ring-2', 'ring-[#1E2D5A]', 'bg-[#EEF3FA]', 'border-dashed');
+  const file = e.dataTransfer?.files?.[0];
+  if (!file) return;
+  if (!String(file.type || '').startsWith('image/')) {
+    showToast('이미지 파일(JPG, PNG, WEBP 등)만 첨부할 수 있습니다', true);
+    return;
+  }
+  attachLifePhotoFile(noteId, file);
+}
+
+function compressLifePhotoFile(file, maxDim = 1280, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('이미지 파일을 읽지 못했습니다.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('지원하지 않는 이미지 형식입니다.'));
+      img.onload = () => {
+        try {
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (!w || !h) throw new Error('이미지 크기를 확인할 수 없습니다.');
+
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+
+          const outMime = 'image/jpeg';
+          const dataUrl = canvas.toDataURL(outMime, quality);
+          const base64 = dataUrl.split(',')[1] || '';
+          const origBase = String(file.name || 'photo').replace(/\.[^.]+$/, '').replace(/[^\w가-힣\-_.]/g, '_').slice(0, 40) || 'photo';
+          resolve({
+            dataUrl,
+            base64,
+            mimeType: outMime,
+            fileName: `${origBase}.jpg`,
+          });
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function attachLifePhotoFile(noteId, file) {
+  const note = state.lifeNotes.find(x => x.id === noteId);
+  if (!note) return;
+  if (lifePhotoUploadingNoteId) {
+    showToast('이전 사진을 업로드하는 중입니다. 잠시만 기다려 주세요.');
+    return;
+  }
+
+  const prevUrl = note.photoUrl || '';
+  const prevResolved = note.resolvedPhotoUrl || '';
+
+  try {
+    lifePhotoUploadingNoteId = noteId;
+    renderAll();
+
+    const isLive = isLiveMode();
+    const compressed = await compressLifePhotoFile(file, isLive ? 1280 : 840, isLive ? 0.82 : 0.72);
+
+    // Instant local preview
+    note.resolvedPhotoUrl = compressed.dataUrl;
+    renderAll();
+
+    if (!isLive) {
+      note.photoUrl = compressed.dataUrl;
+      note.resolvedPhotoUrl = compressed.dataUrl;
+      lifePhotoUploadingNoteId = null;
+      saveState('사진이 첨부되었습니다 (데모 모드 로컬 저장)');
+      renderAll();
+
+      pushUndoEntry({
+        label: `기록 [${note.title}] 사진 첨부`,
+        undo: () => {
+          note.photoUrl = prevUrl;
+          note.resolvedPhotoUrl = prevResolved;
+          saveState();
+          renderAll();
+        },
+        redo: () => {
+          note.photoUrl = compressed.dataUrl;
+          note.resolvedPhotoUrl = compressed.dataUrl;
+          saveState();
+          renderAll();
+        },
+      });
+      return;
+    }
+
+    // Live mode: upload to Google Drive via Code.gs
+    const res = await callGasApi('uploadLifePhoto', {
+      fileName: compressed.fileName,
+      mimeType: compressed.mimeType,
+      base64: compressed.base64,
+      noteTitle: note.title || '일상기록',
+      noteDate: note.date || TODAY_STR,
+    });
+
+    const uploadedUrl = String(res?.photoUrl || res?.url || '').trim();
+    if (!uploadedUrl) {
+      throw new Error('드라이브에서 사진 URL을 받지 못했습니다.');
+    }
+
+    note.photoUrl = uploadedUrl;
+    note.resolvedPhotoUrl = uploadedUrl;
+    lifePhotoUploadingNoteId = null;
+    saveState('사진이 구글 드라이브에 업로드되어 첨부되었습니다');
+    renderAll();
+
+    // Sync updated photoUrl to Notion
+    await pushLifeNoteUpdate(note, false);
+
+    pushUndoEntry({
+      label: `기록 [${note.title}] 사진 첨부`,
+      undo: () => {
+        note.photoUrl = prevUrl;
+        note.resolvedPhotoUrl = prevResolved;
+        saveState();
+        renderAll();
+        scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
+      },
+      redo: () => {
+        note.photoUrl = uploadedUrl;
+        note.resolvedPhotoUrl = uploadedUrl;
+        saveState();
+        renderAll();
+        scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
+      },
+    });
+  } catch (err) {
+    console.error('사진 첨부 실패:', err);
+    note.photoUrl = prevUrl;
+    note.resolvedPhotoUrl = prevResolved;
+    lifePhotoUploadingNoteId = null;
+    renderAll();
+    const msg = String(err?.message || err);
+    if (/unknown action|지원하지 않는|정의되지/i.test(msg)) {
+      showToast('Code.gs에 사진 업로드(uploadLifePhoto) 코드를 추가 후 새 버전 배포가 필요합니다', true);
+    } else {
+      showToast('사진 첨부 실패: ' + msg, true);
+    }
+  }
+}
+
+function clearSelectedLifePhoto(noteId) {
+  const note = state.lifeNotes.find(x => x.id === noteId);
+  if (!note) return;
+  const prevUrl = note.photoUrl || '';
+  const prevResolved = note.resolvedPhotoUrl || '';
+  if (!prevUrl && !prevResolved) return;
+
+  note.photoUrl = '';
+  note.resolvedPhotoUrl = '';
+  saveState();
+  renderAll();
+  scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
+
+  const entryId = pushUndoEntry({
+    label: `기록 [${note.title}] 사진 제거`,
+    undo: () => {
+      note.photoUrl = prevUrl;
+      note.resolvedPhotoUrl = prevResolved;
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
+    },
+    redo: () => {
+      note.photoUrl = '';
+      note.resolvedPhotoUrl = '';
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
+    },
+  });
+
+  showToast('첨부 사진이 제거되었습니다', {
+    duration: 4500,
+    actionLabel: '실행 취소',
+    onAction: () => undoByEntryId(entryId),
+  });
+}
+
+// Ctrl+V clipboard image paste support on Lifestyle tab
+document.addEventListener('paste', (e) => {
+  if (typeof state === 'undefined' || state.activeTab !== 'lifestyle') return;
+  if (!state.selectedLifeNoteId) return;
+  const items = Array.from(e.clipboardData?.items || []);
+  const imgItem = items.find(it => String(it.type || '').startsWith('image/'));
+  if (!imgItem) return;
+  const file = imgItem.getAsFile();
+  if (!file) return;
+  e.preventDefault();
+  attachLifePhotoFile(state.selectedLifeNoteId, file);
+});
