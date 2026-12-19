@@ -169,3 +169,9 @@ body {
 .spin-sync {
   animation: spinSlow 0.9s linear infinite;
 }
+
+/* Research Tab (Mint Accent & Template Badges) */
+.res-tpl-수업설계 { background-color: #DFF3EF; color: #1D544C; border: 1px solid #A8DCD2; }
+.res-tpl-도서 { background-color: #FDEEE2; color: #8C4718; border: 1px solid #F2D3BA; }
+.res-area-active { background-color: #E7F6F3; border-color: #4D9E91; color: #174942; }
+.res-note-active { background-color: #EEF8F6; border-color: #4D9E91; }

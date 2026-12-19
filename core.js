@@ -95,10 +95,11 @@ const DEFAULT_PERIOD_SLOTS = [
   { id: 'n3', period: '야간 3교시', start: '20:50', end: '21:50' },
 ];
 
-// 4 Index Tabs: 달력(파란색), 수업(초록색), 업무(빨간색), 일상(노란색)
+// 5 Index Tabs: 달력(파랑), 수업(초록), 연구(민트), 업무(빨강), 일상(노랑)
 const TABS = [
   { id: 'monthly', label: '달력', bg: '#DCE6F0', accent: '#A4BEDA', text: '#1E2D5A' },
   { id: 'lesson', label: '수업', bg: '#DCE8E0', accent: '#A8C7B4', text: '#264D36' },
+  { id: 'research', label: '연구', bg: '#D5EFEA', accent: '#8BC6BC', text: '#1D544C' },
   { id: 'work', label: '업무', bg: '#EFE0E2', accent: '#D8B3B8', text: '#633339' },
   { id: 'lifestyle', label: '일상', bg: '#F4EBD5', accent: '#DFC78C', text: '#5A471E' },
 ];
@@ -273,6 +274,7 @@ function syncAuxStateDebounced() {
       dailyLogs: normalizeDailyLogs(state.dailyLogs),
       lifeProjects: normalizeLifeProjects(state.lifeProjects),
       lifeNoteProjectMap: normalizeLifeNoteProjectMap(state.lifeNoteProjectMap),
+      researchAreas: normalizeResearchAreas(state.researchAreas),
     });
   }, 1000);
 }
@@ -404,6 +406,22 @@ function applyBootstrapData(data) {
   }
   if (!state.lifeNotes.some(n => n.id === state.selectedLifeNoteId)) {
     state.selectedLifeNoteId = state.lifeNotes[0]?.id || null;
+  }
+
+  // 연구 챕터(노션 [다이어리] 연구 DB + 보조 저장소 영역·템플릿·순서 병합)
+  state.researchNotes = (Array.isArray(data.researchNotes) ? data.researchNotes : []).map(n => ({
+    ...n,
+    area: String(n.area || '').trim(),
+    template: normalizeResearchTemplateName(n.template),
+  }));
+  const hasServerResAreas = Array.isArray(data.researchAreas);
+  const serverResAreas = hasServerResAreas ? normalizeResearchAreas(data.researchAreas) : [];
+  const auxResAreas = (data.auxState && Array.isArray(data.auxState.researchAreas))
+    ? normalizeResearchAreas(data.auxState.researchAreas)
+    : [];
+  state.researchAreas = mergeResearchAreasWithNotion(serverResAreas, auxResAreas, state.researchNotes, hasServerResAreas);
+  if (!state.researchNotes.some(n => n.id === state.selectedResearchNoteId)) {
+    state.selectedResearchNoteId = state.researchNotes[0]?.id || null;
   }
 
   const subjects = getAllAvailableSubjects();
@@ -676,6 +694,12 @@ function getEmptyLiveState() {
     lifeNoteProjectMap: {},
     lifeCategories: getDefaultLifeCategories(),
     lifeNotes: [],
+
+    selectedResearchAreaId: '',
+    selectedResearchNoteId: null,
+    researchSearchQuery: '',
+    researchAreas: [],
+    researchNotes: [],
   };
 }
 
@@ -759,6 +783,29 @@ function getDemoState() {
     { id: 'lp-demo-1', name: '겨울 러닝' },
     { id: 'lp-demo-2', name: `${TODAY_YEAR} 맛집탐방` },
   ];
+  base.researchAreas = [
+    { id: 'ra-demo-1', name: '세계사_수업설계', template: '수업설계' },
+    { id: 'ra-demo-2', name: '세계사_도서', template: '도서' },
+  ];
+  base.researchNotes = [
+    {
+      id: 'rn-demo-1',
+      date: TODAY_STR,
+      area: '세계사_수업설계',
+      template: '수업설계',
+      title: '냉전 체제의 형성과 변화',
+      body: '[대단원] 현대 세계의 전개와 과제\n\n[성취기준]\n[12세사05-01] 제2차 세계 대전 이후 냉전 체제의 형성과 전개 과정을 파악하고, 탈냉전 이후 세계 질서의 변화를 탐구한다.\n\n[성취기준 해설 및 고려사항]\n• 미국과 소련 중심의 진영 대립뿐 아니라 제3세계의 비동맹 운동을 균형 있게 다룬다.\n\n[학습목표]\n1. 냉전 체제가 형성된 배경과 주요 사건을 인과적으로 설명할 수 있다.\n2. 제3세계의 등장과 데탕트가 국제 질서에 미친 영향을 분석할 수 있다.\n\n[키워드] #냉전 #트루먼독트린 #반둥회의 #데탕트\n\n[교과서 활동]\n• 교과서별 사료(마셜 플랜 vs 코민포름) 비교 분석 활동\n\n[관련자료]\n• 1955년 반둥 회의 평화 10원칙 원문 발췌\n\n[발문]\n• 왜 신생 독립국들은 미국과 소련 어느 쪽에도 속하지 않으려 했을까?',
+    },
+    {
+      id: 'rn-demo-2',
+      date: TODAY_STR,
+      area: '세계사_도서',
+      template: '도서',
+      title: '돈의 흐름으로 읽는 세계사',
+      body: '[저자/출판사] 홍익희 / 한스미디어\n[별점] ★★★★☆ (4점)\n\n[핵심 요약]\n화폐와 금융의 이동 경로를 중심으로 제국의 흥망과 근대 자본주의 형성 과정을 풀어낸 경제사 입문서.\n\n[목차]\n1부 고대 화폐의 탄생\n2부 대항해시대와 은의 세계화\n3부 근대 금융 제국의 등장\n\n[독서감상]\n스페인 은이 명나라의 일조편법으로 이어지는 대목이 학생들에게 세계사의 연결성을 보여주기에 매우 효과적이다.\n\n[교과연계]\n• 세계사 [신항로 개척과 교역망 확대] 단원 도입 자료로 활용\n• 포토시 은광과 동아시아 은 유입 경로 지도 탐구 활동 설계',
+    }
+  ];
+  base.selectedResearchNoteId = 'rn-demo-1';
   return base;
 }
 
@@ -840,6 +887,104 @@ function mergeLifeProjectsWithNotion(notionProjects, auxProjects, notes, hasServ
   return ordered;
 }
 
+function normalizeResearchTemplateName(tpl) {
+  const raw = String(tpl || '').trim();
+  if (raw === '도서' || raw === '독서') return '도서';
+  return '수업설계';
+}
+
+function inferResearchTemplateFromAreaName(name) {
+  const s = String(name || '').trim();
+  if (s.includes('도서') || s.includes('독서')) return '도서';
+  return '수업설계';
+}
+
+function normalizeResearchAreas(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  list.forEach((a, idx) => {
+    const name = String(a?.name || '').trim();
+    if (!name) return;
+    const id = String(a?.id || `ra-${idx}-${name}`);
+    if (seen.has(name)) return;
+    seen.add(name);
+    const tpl = a?.template ? normalizeResearchTemplateName(a.template) : inferResearchTemplateFromAreaName(name);
+    out.push({ id, name, template: tpl });
+  });
+  return out;
+}
+
+function mergeResearchAreasWithNotion(serverAreas, auxAreas, notes, hasServerAreas) {
+  const auxByName = new Map((auxAreas || []).map(a => [a.name, a]));
+  const noteTplByArea = new Map();
+  (notes || []).forEach(n => {
+    const aName = String(n?.area || '').trim();
+    if (aName && !noteTplByArea.has(aName) && n.template) {
+      noteTplByArea.set(aName, normalizeResearchTemplateName(n.template));
+    }
+  });
+
+  const byName = new Map();
+  const resolveTpl = (name, srvTpl) => {
+    if (auxByName.has(name) && auxByName.get(name).template) return normalizeResearchTemplateName(auxByName.get(name).template);
+    if (srvTpl) return normalizeResearchTemplateName(srvTpl);
+    if (noteTplByArea.has(name)) return noteTplByArea.get(name);
+    return inferResearchTemplateFromAreaName(name);
+  };
+
+  (serverAreas || []).forEach(a => {
+    const name = String(a?.name || '').trim();
+    if (!name) return;
+    byName.set(name, {
+      id: String(a.id || ('ra-' + name)),
+      name,
+      template: resolveTpl(name, a.template),
+    });
+  });
+
+  (notes || []).forEach(n => {
+    const aName = String(n?.area || '').trim();
+    if (aName && !byName.has(aName)) {
+      byName.set(aName, {
+        id: 'ra-' + aName,
+        name: aName,
+        template: resolveTpl(aName, n.template),
+      });
+    }
+  });
+
+  if (!hasServerAreas || byName.size === 0) {
+    (auxAreas || []).forEach(a => {
+      const name = String(a?.name || '').trim();
+      if (name && !byName.has(name)) {
+        byName.set(name, {
+          id: String(a.id || ('ra-' + name)),
+          name,
+          template: normalizeResearchTemplateName(a.template),
+        });
+      }
+    });
+  }
+
+  const ordered = [];
+  const used = new Set();
+  (auxAreas || []).forEach(a => {
+    const name = String(a?.name || '').trim();
+    if (name && byName.has(name) && !used.has(name)) {
+      ordered.push(byName.get(name));
+      used.add(name);
+    }
+  });
+  byName.forEach((area, name) => {
+    if (!used.has(name)) {
+      ordered.push(area);
+      used.add(name);
+    }
+  });
+  return ordered;
+}
+
 function loadState() {
   const storageKey = isLiveMode() ? LIVE_CACHE_KEY : DEMO_STORAGE_KEY;
   const defaults = isLiveMode() ? getEmptyLiveState() : getDemoState();
@@ -893,6 +1038,15 @@ function loadState() {
     merged.lifeProjects = normalizeLifeProjects(merged.lifeProjects);
     merged.lifeNoteProjectMap = normalizeLifeNoteProjectMap(merged.lifeNoteProjectMap);
     if (typeof merged.selectedLifeProjectId !== 'string') merged.selectedLifeProjectId = '';
+    merged.researchAreas = normalizeResearchAreas(merged.researchAreas);
+    if (!Array.isArray(merged.researchNotes)) merged.researchNotes = defaults.researchNotes;
+    else merged.researchNotes = merged.researchNotes.map(n => ({
+      ...n,
+      area: String(n?.area || '').trim(),
+      template: normalizeResearchTemplateName(n?.template),
+    }));
+    if (typeof merged.selectedResearchAreaId !== 'string') merged.selectedResearchAreaId = '';
+    if (typeof merged.researchSearchQuery !== 'string') merged.researchSearchQuery = '';
     return merged;
   } catch (e) {
     return defaults;
@@ -1411,6 +1565,7 @@ function renderAll(options = {}) {
     } else {
       let contentHtml = '';
       if (state.activeTab === 'lesson') contentHtml = renderLesson();
+      else if (state.activeTab === 'research') contentHtml = renderResearch();
       else if (state.activeTab === 'work') contentHtml = renderWork();
       else if (state.activeTab === 'lifestyle') contentHtml = renderLifestyle();
 
@@ -1918,6 +2073,7 @@ async function testConnectionFromModal() {
       <div class="font-bold text-[#225438]">✅ 연결 성공! (${esc(res.academicYear || CURRENT_ACADEMIC_YEAR)})</div>
       <div class="flex flex-wrap gap-1 pt-1">
         ${dbBadge(res.hasLessonDb, '수업 DB')}
+        ${dbBadge(res.hasResearchDb, '연구 DB')}
         ${dbBadge(res.hasWorkDb, '업무 DB')}
         ${dbBadge(res.hasLifeDb, '일상 DB')}
       </div>
