@@ -547,10 +547,28 @@ async function addCalendarEventDocked(e, dateStr) {
   const targetDates = generateRecurrenceDatesLocal(dateStr, recurrence);
   const baseTs = Date.now();
   const tempIds = [];
+  const tempWorkTaskIds = [];
 
   targetDates.forEach((dStr, idx) => {
     const tempId = `temp-ev-${baseTs}-${idx}`;
     tempIds.push(tempId);
+    let tempWorkTaskId = '';
+    if (cat === '업무' && dStr >= TODAY_STR) {
+      tempWorkTaskId = `temp-wt-cal-${baseTs}-${idx}`;
+      tempWorkTaskIds.push(tempWorkTaskId);
+      state.workTasks.unshift({
+        id: tempWorkTaskId,
+        category: '',
+        title,
+        dueDate: dStr,
+        status: '시작 전',
+        syncCalendar: true,
+        memo: description,
+        specialNote: '',
+        nextYearNote: '',
+        gcalEventId: '',
+      });
+    }
     state.events.push({
       id: tempId,
       date: dStr,
@@ -561,11 +579,17 @@ async function addCalendarEventDocked(e, dateStr) {
       category: cat,
       gcal: CATEGORY_TO_GCAL[cat] || '기본',
       done: false,
+      ...(tempWorkTaskId ? { workTaskId: tempWorkTaskId } : {}),
       ...lessonFields
     });
   });
 
-  saveState(targetDates.length > 1 ? `반복 일정 ${targetDates.length}건이 저장되었습니다` : '일정이 저장되었습니다');
+  const toastText = tempWorkTaskIds.length > 0
+    ? (targetDates.length > 1
+      ? `반복 일정 ${targetDates.length}건 저장됨 (오늘 이후 ${tempWorkTaskIds.length}건 미배정 업무 연동)`
+      : '일정이 저장되고 미배정 업무에 자동 등록되었습니다')
+    : (targetDates.length > 1 ? `반복 일정 ${targetDates.length}건이 저장되었습니다` : '일정이 저장되었습니다');
+  saveState(toastText);
   renderAll();
 
   if (isLiveMode()) {
@@ -583,6 +607,17 @@ async function addCalendarEventDocked(e, dateStr) {
       const createdList = Array.isArray(res?.createdEvents) ? res.createdEvents : (res ? [res] : []);
       state.events = state.events.filter(ev => !tempIds.includes(ev.id));
       createdList.forEach(item => state.events.push(item));
+
+      if (tempWorkTaskIds.length > 0 || (Array.isArray(res?.createdWorkTasks) && res.createdWorkTasks.length > 0)) {
+        state.workTasks = state.workTasks.filter(t => !tempWorkTaskIds.includes(t.id));
+        const createdTasks = Array.isArray(res?.createdWorkTasks) ? res.createdWorkTasks : [];
+        for (let i = createdTasks.length - 1; i >= 0; i--) {
+          const ct = createdTasks[i];
+          if (ct && !state.workTasks.some(t => t.id === ct.id)) {
+            state.workTasks.unshift(ct);
+          }
+        }
+      }
       saveState();
       renderAll();
     } catch (err) {
@@ -772,12 +807,19 @@ async function saveEditCalendarEvent(id) {
             endTime: ev.endTime,
             title: ev.title,
             description: ev.description,
-            done: ev.done
+            done: ev.done,
+            skipAutoWorkTask: Boolean(linkedProject || linkedTask),
           });
           if (res?.moved && res.movedEvent) {
             Object.assign(ev, res.movedEvent);
             if (linkedProject) linkedProject.gcalEventId = ev.gcalEventId || '';
             if (linkedTask) linkedTask.gcalEventId = ev.gcalEventId || '';
+            if (res.movedWorkTask && !linkedProject && !linkedTask) {
+              if (!state.workTasks.some(t => t.id === res.movedWorkTask.id)) {
+                state.workTasks.unshift(res.movedWorkTask);
+              }
+              ev.workTaskId = res.movedWorkTask.id;
+            }
             saveState();
             renderAll();
           }

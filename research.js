@@ -363,9 +363,10 @@ function renderResearch() {
     else unassignedCount++;
   });
 
-  // Search query & filtered notes
+  // Search query, filtered & sorted notes
   const q = String(state.researchSearchQuery || '').trim().toLowerCase();
-  const filteredNotes = state.researchNotes.filter(n => {
+  const sortOrder = safeNormalizeResearchSortOrder(state.researchSortOrder);
+  const filteredNotes = sortResearchNotes(state.researchNotes.filter(n => {
     const aObj = getResearchNoteAreaObj(n, areaByName);
     if (isUnassigned) {
       if (aObj) return false;
@@ -377,7 +378,7 @@ function renderResearch() {
       if (!hay.includes(q)) return false;
     }
     return true;
-  });
+  }), sortOrder);
 
   let selectedNote = state.researchNotes.find(n => n.id === state.selectedResearchNoteId) || null;
   if (!selectedNote && filteredNotes.length > 0) {
@@ -507,6 +508,25 @@ function renderResearch() {
           <button type="button" onclick="setResearchSearchQuery('')" title="검색어 지우기"
             class="absolute right-1.5 top-1/2 -translate-y-1/2 text-[10.5px] text-[#8C867C] hover:text-[#2C2B28] px-1 cursor-pointer">✕</button>
         ` : ''}
+      </div>
+
+      <!-- Sort Controls: ㄱㄴㄷ순 / 역순 / 최신순 -->
+      <div class="flex items-center justify-between gap-1.5 shrink-0">
+        <span class="text-[10px] font-semibold text-[#8C867C]">정렬</span>
+        <div class="inline-flex items-center bg-[#F2EFE8] p-0.5 rounded-lg border border-[#E5E0D5]">
+          <button type="button" onclick="setResearchSortOrder('title_asc')" title="제목 가나다순(숫자 자연 정렬)"
+            class="px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${sortOrder === 'title_asc' ? 'bg-[#1D544C] text-white shadow-xs' : 'text-[#5E5A53] hover:text-[#1D544C]'}">
+            ㄱㄴㄷ ↑
+          </button>
+          <button type="button" onclick="setResearchSortOrder('title_desc')" title="제목 가나다 역순"
+            class="px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${sortOrder === 'title_desc' ? 'bg-[#1D544C] text-white shadow-xs' : 'text-[#5E5A53] hover:text-[#1D544C]'}">
+            역순 ↓
+          </button>
+          <button type="button" onclick="setResearchSortOrder('date_desc')" title="날짜 최신순"
+            class="px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${sortOrder === 'date_desc' ? 'bg-[#1D544C] text-white shadow-xs' : 'text-[#5E5A53] hover:text-[#1D544C]'}">
+            최신
+          </button>
+        </div>
       </div>
 
       <!-- Quick Add Form -->
@@ -799,12 +819,12 @@ function selectResearchArea(areaId) {
   const isUnassigned = state.selectedResearchAreaId === '__UNASSIGNED__';
   const activeArea = (!isUnassigned && state.selectedResearchAreaId) ? (areaById.get(state.selectedResearchAreaId) || null) : null;
 
-  const matched = (state.researchNotes || []).filter(n => {
+  const matched = sortResearchNotes((state.researchNotes || []).filter(n => {
     const aObj = getResearchNoteAreaObj(n, areaByName);
     if (isUnassigned) return !aObj;
     if (activeArea) return Boolean(aObj && aObj.id === activeArea.id);
     return true;
-  });
+  }), safeNormalizeResearchSortOrder(state.researchSortOrder));
 
   if (matched.length > 0 && !matched.some(n => n.id === state.selectedResearchNoteId)) {
     state.selectedResearchNoteId = matched[0].id;
@@ -1088,6 +1108,38 @@ function handleResearchAreaDragEnd() {
 // =========================================================================
 // RESEARCH NOTE CRUD, SEARCH, FIELD EDITORS & UNDO/REDO
 // =========================================================================
+function safeNormalizeResearchSortOrder(order) {
+  if (typeof normalizeResearchSortOrder === 'function') return normalizeResearchSortOrder(order);
+  return (order === 'title_desc' || order === 'date_desc' || order === 'title_asc') ? order : 'title_asc';
+}
+
+function sortResearchNotes(list, order) {
+  const mode = safeNormalizeResearchSortOrder(order);
+  return (list || []).slice().sort((a, b) => {
+    const tA = String(a?.title || '').trim();
+    const tB = String(b?.title || '').trim();
+    const dA = String(a?.date || '');
+    const dB = String(b?.date || '');
+    if (mode === 'date_desc') {
+      if (dA !== dB) return dB.localeCompare(dA);
+      return tA.localeCompare(tB, 'ko', { numeric: true, sensitivity: 'base' });
+    }
+    const cmp = tA.localeCompare(tB, 'ko', { numeric: true, sensitivity: 'base' });
+    if (cmp !== 0) return mode === 'title_desc' ? -cmp : cmp;
+    return dB.localeCompare(dA);
+  });
+}
+
+function setResearchSortOrder(order) {
+  const next = safeNormalizeResearchSortOrder(order);
+  if (state.researchSortOrder === next) return;
+  state.researchSortOrder = next;
+  if (typeof scrollResetKeys !== 'undefined') scrollResetKeys.add('research-notes-list');
+  saveState();
+  syncAuxStateDebounced();
+  renderAll();
+}
+
 function setResearchSearchQuery(val) {
   state.researchSearchQuery = val;
   renderAll();

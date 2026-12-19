@@ -275,6 +275,7 @@ function syncAuxStateDebounced() {
       lifeProjects: normalizeLifeProjects(state.lifeProjects),
       lifeNoteProjectMap: normalizeLifeNoteProjectMap(state.lifeNoteProjectMap),
       researchAreas: normalizeResearchAreas(state.researchAreas),
+      researchSortOrder: normalizeResearchSortOrder(state.researchSortOrder),
     });
   }, 1000);
 }
@@ -355,6 +356,9 @@ function applyBootstrapData(data) {
     }
     if (Array.isArray(data.auxState.lifeProjects)) {
       auxLifeProjects = normalizeLifeProjects(data.auxState.lifeProjects);
+    }
+    if (typeof data.auxState.researchSortOrder === 'string') {
+      state.researchSortOrder = normalizeResearchSortOrder(data.auxState.researchSortOrder);
     }
     if (data.auxState.lifeNoteProjectMap && typeof data.auxState.lifeNoteProjectMap === 'object') {
       auxLifeMap = normalizeLifeNoteProjectMap(data.auxState.lifeNoteProjectMap);
@@ -698,6 +702,7 @@ function getEmptyLiveState() {
     selectedResearchAreaId: '',
     selectedResearchNoteId: null,
     researchSearchQuery: '',
+    researchSortOrder: 'title_asc',
     researchAreas: [],
     researchNotes: [],
   };
@@ -893,6 +898,12 @@ function normalizeResearchTemplateName(tpl) {
   return '수업설계';
 }
 
+function normalizeResearchSortOrder(order) {
+  const raw = String(order || '').trim();
+  if (raw === 'title_desc' || raw === 'date_desc' || raw === 'title_asc') return raw;
+  return 'title_asc';
+}
+
 function inferResearchTemplateFromAreaName(name) {
   const s = String(name || '').trim();
   if (s.includes('도서') || s.includes('독서')) return '도서';
@@ -1047,6 +1058,7 @@ function loadState() {
     }));
     if (typeof merged.selectedResearchAreaId !== 'string') merged.selectedResearchAreaId = '';
     if (typeof merged.researchSearchQuery !== 'string') merged.researchSearchQuery = '';
+    merged.researchSortOrder = normalizeResearchSortOrder(merged.researchSortOrder);
     return merged;
   } catch (e) {
     return defaults;
