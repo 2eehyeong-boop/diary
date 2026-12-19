@@ -44,12 +44,13 @@ const CURRENT_ACADEMIC_YEAR = getAcademicYearFromYmd(TODAY_STR);
 const CATEGORY_TO_GCAL = {
   '학사일정': '학사일정',
   '수업·면학': '수업·면학',
+  '근무': '근무',
   '업무': '업무',
   '개인': '기본',
   '공휴일': '대한민국의 휴일',
   '생일': '생일-기념일',
 };
-const WRITABLE_CAL_CATEGORIES = ['학사일정', '수업·면학', '업무', '개인'];
+const WRITABLE_CAL_CATEGORIES = ['학사일정', '수업·면학', '근무', '업무', '개인'];
 const READONLY_CAL_CATEGORIES = ['공휴일', '생일'];
 
 // Exact 10 Notion Select Colors
@@ -325,9 +326,12 @@ function applyBootstrapData(data) {
   state.lifeCategories = mergeLifeCategoriesWithPresets(data.lifeCategories);
   state.lifeNotes = (Array.isArray(data.lifeNotes) ? data.lifeNotes : []).map(n => ({
     ...n,
-    tag: normalizeLifeTagName(n.tag)
+    tag: normalizeLifeTagName(n.tag),
+    project: String(n.project || '').trim(),
   }));
 
+  let auxLifeProjects = [];
+  let auxLifeMap = {};
   if (data.auxState && typeof data.auxState === 'object') {
     if (typeof data.auxState.freePeriodMemo === 'string') state.freePeriodMemo = data.auxState.freePeriodMemo;
     if (typeof data.auxState.lessonScratchpad === 'string') state.lessonScratchpad = data.auxState.lessonScratchpad;
@@ -348,12 +352,36 @@ function applyBootstrapData(data) {
       state.dailyLogs = normalizeDailyLogs(data.auxState.dailyLogs);
     }
     if (Array.isArray(data.auxState.lifeProjects)) {
-      state.lifeProjects = normalizeLifeProjects(data.auxState.lifeProjects);
+      auxLifeProjects = normalizeLifeProjects(data.auxState.lifeProjects);
     }
     if (data.auxState.lifeNoteProjectMap && typeof data.auxState.lifeNoteProjectMap === 'object') {
-      state.lifeNoteProjectMap = normalizeLifeNoteProjectMap(data.auxState.lifeNoteProjectMap);
+      auxLifeMap = normalizeLifeNoteProjectMap(data.auxState.lifeNoteProjectMap);
     }
   }
+
+  // 일상 프로젝트 병합: 노션 [다이어리] 일상 기록 DB의 '프로젝트' 선택 속성을 기준 소스로 사용하되 드래그 순서(auxState) 유지
+  const hasServerLifeProjects = Array.isArray(data.lifeProjects);
+  const serverLifeProjects = hasServerLifeProjects ? normalizeLifeProjects(data.lifeProjects) : [];
+  state.lifeProjects = mergeLifeProjectsWithNotion(serverLifeProjects, auxLifeProjects, state.lifeNotes, hasServerLifeProjects);
+  state.lifeNoteProjectMap = auxLifeMap;
+
+  // 노션 프로젝트명이 있는 기록을 기준으로 맵도 정합화 (구버전 auxState 매핑이 남아있고 노션이 비어있을 때만 보조 복원)
+  const auxProjNameById = new Map(auxLifeProjects.map(p => [p.id, p.name]));
+  const currentProjByName = new Map(state.lifeProjects.map(p => [p.name, p]));
+  state.lifeNotes.forEach(n => {
+    if (!n.project) {
+      const legacyPid = auxLifeMap[n.id] || (n.notionPageId ? auxLifeMap[n.notionPageId] : '');
+      const legacyName = legacyPid ? (auxProjNameById.get(legacyPid) || '') : '';
+      if (legacyName && currentProjByName.has(legacyName)) {
+        n.project = legacyName;
+      }
+    }
+    if (n.project && currentProjByName.has(n.project)) {
+      const pid = currentProjByName.get(n.project).id;
+      state.lifeNoteProjectMap[n.id] = pid;
+      if (n.notionPageId) state.lifeNoteProjectMap[n.notionPageId] = pid;
+    }
+  });
 
   // 프로젝트(행사 + 기존 분류 통합) 병합: 노션 프로젝트 DB + 보조 저장소 + 노션 업무 '분류' 선택 속성
   const serverProjects = Array.isArray(data.workProjects) ? data.workProjects : [];
@@ -666,7 +694,7 @@ function getDemoState() {
     { id: 'demo-2', date: tueDate, startTime: '09:40', endTime: '10:30', title: '통합사회 (1-3)', description: '모둠 토의 활동지 지참', category: '수업·면학', gcal: '수업·면학', subject: '통합사회', className: '1-3', isStudyHall: false, isExam: false, done: false },
     { id: 'demo-3', date: wedDate, startTime: '10:40', endTime: '11:30', title: '공강', description: '', category: '수업·면학', gcal: '수업·면학', subject: '공강', className: '', isStudyHall: false, isExam: false, done: false },
     { id: 'demo-4', date: thuDate, startTime: '14:30', endTime: '15:20', title: '논술 (2-선)', description: '개별 첨삭 피드백 진행', category: '수업·면학', gcal: '수업·면학', subject: '논술', className: '2-선', isStudyHall: false, isExam: false, done: false },
-    { id: 'demo-5', date: thuDate, startTime: '18:30', endTime: '21:50', title: '야간 면학 감독', description: '야간 1~3교시 연강 면학 감독 (시수 제외)', category: '수업·면학', gcal: '수업·면학', subject: '야간 면학 감독', className: '', isStudyHall: true, isExam: false, done: false },
+    { id: 'demo-5', date: thuDate, startTime: '18:30', endTime: '21:50', title: '야간 면학 근무', description: '야간 1~3교시 연강 근무 (별도 근무 캘린더)', category: '근무', gcal: '근무', done: false },
     { id: 'demo-5b', date: friDate, startTime: '08:40', endTime: '09:30', title: '세계사 시험 감독', description: '기말고사 시험 감독 (시수 제외)', category: '수업·면학', gcal: '수업·면학', subject: '세계사 시험 감독', className: '', isStudyHall: false, isExam: true, done: false },
     { id: 'demo-6', date: TODAY_STR, startTime: '15:30', endTime: '16:30', title: '교직원 협의회', description: '본관 2층 대회의실 · 기말고사 일정 안내', category: '학사일정', gcal: '학사일정', done: false },
     { id: 'demo-7', date: thuDate, startTime: '', endTime: '', title: '수업 공개의 날 (단축수업)', description: '1~4교시 40분 단축 운영', category: '학사일정', gcal: '학사일정', done: false },
@@ -766,6 +794,50 @@ function normalizeLifeNoteProjectMap(mapObj) {
     }
   });
   return out;
+}
+
+function mergeLifeProjectsWithNotion(notionProjects, auxProjects, notes, hasServerLifeProjects) {
+  const byName = new Map();
+  // 1) 노션 '프로젝트' 선택 속성이 최우선 기준
+  (notionProjects || []).forEach(p => {
+    const name = String(p?.name || '').trim();
+    if (!name) return;
+    byName.set(name, { id: String(p.id || ('lp-' + name)), name });
+  });
+  // 2) 노션 페이지의 '프로젝트' 값에 존재하지만 옵션에서 누락된 항목 보강
+  (notes || []).forEach(n => {
+    const pName = String(n?.project || '').trim();
+    if (pName && !byName.has(pName)) {
+      byName.set(pName, { id: 'lp-' + pName, name: pName });
+    }
+  });
+  // 3) 구버전 Code.gs(lifeProjects 미반환)이거나 노션에 아직 1건도 없을 때만 auxProjects 폴백
+  if (!hasServerLifeProjects || byName.size === 0) {
+    (auxProjects || []).forEach(p => {
+      const name = String(p?.name || '').trim();
+      if (name && !byName.has(name)) {
+        byName.set(name, { id: String(p.id || ('lp-' + name)), name });
+      }
+    });
+  }
+
+  // 드래그 순서(auxProjects)를 우선 적용하고 새 프로젝트는 뒤에 추가
+  const ordered = [];
+  const used = new Set();
+  (auxProjects || []).forEach(p => {
+    const name = String(p?.name || '').trim();
+    if (name && byName.has(name) && !used.has(name)) {
+      ordered.push(byName.get(name));
+      used.add(name);
+    }
+  });
+  byName.forEach((proj, name) => {
+    if (!used.has(name)) {
+      ordered.push(proj);
+      used.add(name);
+    }
+  });
+  return ordered;
 }
 
 function loadState() {
@@ -956,11 +1028,12 @@ function parseLessonTitle(rawTitle) {
   return { subject, className, isStudyHall, isExam, isFreePeriod, isDuty, isExcluded };
 }
 
-function subjectClass(cell, exactSubject = '') {
+function subjectClass(cell, exactSubject = '', category = '') {
   const parsed = parseLessonTitle(cell);
   const subjKey = (exactSubject || parsed.subject || '').trim();
   const customColor = subjKey && state.subjectColors ? state.subjectColors[subjKey] : '';
   if (customColor) return `wcat-${customColor}`;
+  if (category === '근무' || parsed.isDuty) return 'subj-근무';
   if (!cell) return 'subj-기타';
   if (parsed.isFreePeriod) return 'subj-공강';
   if (subjKey === '세계사') return 'subj-세계사';

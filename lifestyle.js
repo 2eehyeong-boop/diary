@@ -178,22 +178,80 @@ function getSchemaOrderedKeys(tag) {
 
 function getLifeNoteProjectId(note) {
   if (!note) return '';
+  const projects = safeNormalizeLifeProjects(state.lifeProjects);
+  const projName = String(note.project || '').trim();
+  if (projName) {
+    const byName = projects.find(p => p.name === projName);
+    if (byName) return byName.id;
+  }
   const map = safeNormalizeLifeNoteProjectMap(state.lifeNoteProjectMap);
   const pid = map[note.id] || (note.notionPageId ? map[note.notionPageId] : '') || '';
   if (!pid) return '';
-  const projects = safeNormalizeLifeProjects(state.lifeProjects);
   return projects.some(p => p.id === pid) ? pid : '';
 }
 
 function setLifeNoteProjectMapping(note, projectId) {
   if (!note) return;
   state.lifeNoteProjectMap = safeNormalizeLifeNoteProjectMap(state.lifeNoteProjectMap);
+  const projects = safeNormalizeLifeProjects(state.lifeProjects);
   if (projectId) {
+    const proj = projects.find(p => p.id === projectId);
+    note.project = proj ? proj.name : String(note.project || '').trim();
     state.lifeNoteProjectMap[note.id] = projectId;
     if (note.notionPageId) state.lifeNoteProjectMap[note.notionPageId] = projectId;
   } else {
+    note.project = '';
     delete state.lifeNoteProjectMap[note.id];
     if (note.notionPageId) delete state.lifeNoteProjectMap[note.notionPageId];
+  }
+}
+
+async function syncLifeProjectsToNotion(extraPayload = {}) {
+  if (!isLiveMode()) return;
+  const projects = safeNormalizeLifeProjects(state.lifeProjects);
+  try {
+    const res = await callGasApi('syncLifeProjects', {
+      projects: projects.map(p => ({ id: p.id, name: p.name })),
+      ...extraPayload,
+    });
+    if (res && Array.isArray(res.lifeProjects)) {
+      // Preserve local order while updating real Notion option IDs
+      const serverByName = new Map(res.lifeProjects.map(p => [p.name, p]));
+      const oldToNewId = new Map();
+      const updated = [];
+      const seen = new Set();
+      state.lifeProjects.forEach(localP => {
+        const srv = serverByName.get(localP.name);
+        if (srv && !seen.has(srv.name)) {
+          if (localP.id !== srv.id) oldToNewId.set(localP.id, srv.id);
+          updated.push({ id: srv.id, name: srv.name });
+          seen.add(srv.name);
+        }
+      });
+      res.lifeProjects.forEach(srv => {
+        if (!seen.has(srv.name)) {
+          updated.push({ id: srv.id, name: srv.name });
+          seen.add(srv.name);
+        }
+      });
+      state.lifeProjects = updated;
+      if (oldToNewId.has(state.selectedLifeProjectId)) {
+        state.selectedLifeProjectId = oldToNewId.get(state.selectedLifeProjectId);
+      }
+      if (oldToNewId.size > 0) {
+        const map = safeNormalizeLifeNoteProjectMap(state.lifeNoteProjectMap);
+        Object.keys(map).forEach(k => {
+          if (oldToNewId.has(map[k])) map[k] = oldToNewId.get(map[k]);
+        });
+        state.lifeNoteProjectMap = map;
+      }
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    }
+  } catch (err) {
+    console.error('노션 일상 프로젝트 동기화 실패:', err);
+    showToast('노션 프로젝트 속성 동기화 실패: ' + err.message, true);
   }
 }
 
@@ -1041,6 +1099,7 @@ function submitQuickLifeProject(e) {
   saveState(`프로젝트 [${name}] 추가됨`);
   syncAuxStateDebounced();
   renderAll();
+  syncLifeProjectsToNotion();
 
   pushUndoEntry({
     label: `일상 프로젝트 [${name}] 추가`,
@@ -1050,6 +1109,7 @@ function submitQuickLifeProject(e) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
+      syncLifeProjectsToNotion({ deletedName: name });
     },
     redo: () => {
       state.lifeProjects = deepClone(nextProjects);
@@ -1057,6 +1117,7 @@ function submitQuickLifeProject(e) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
+      syncLifeProjectsToNotion();
     },
   });
 }
@@ -1132,29 +1193,46 @@ function saveLifeProjectEditModal(e, projectId) {
     return;
   }
 
+  const prevName = target.name;
+  if (prevName === nextName) {
+    closeModal();
+    return;
+  }
   const prevProjects = deepClone(projects);
   target.name = nextName;
   state.lifeProjects = projects;
+  state.lifeNotes.forEach(n => {
+    if (n.project === prevName) n.project = nextName;
+  });
   const nextProjects = deepClone(projects);
 
   closeModal();
   saveState('프로젝트 이름이 수정되었습니다');
   syncAuxStateDebounced();
   renderAll();
+  syncLifeProjectsToNotion({ renamed: { from: prevName, to: nextName } });
 
   pushUndoEntry({
     label: `일상 프로젝트 [${nextName}] 수정`,
     undo: () => {
       state.lifeProjects = deepClone(prevProjects);
+      state.lifeNotes.forEach(n => {
+        if (n.project === nextName) n.project = prevName;
+      });
       saveState();
       syncAuxStateDebounced();
       renderAll();
+      syncLifeProjectsToNotion({ renamed: { from: nextName, to: prevName } });
     },
     redo: () => {
       state.lifeProjects = deepClone(nextProjects);
+      state.lifeNotes.forEach(n => {
+        if (n.project === prevName) n.project = nextName;
+      });
       saveState();
       syncAuxStateDebounced();
       renderAll();
+      syncLifeProjectsToNotion({ renamed: { from: prevName, to: nextName } });
     },
   });
 }
@@ -1167,6 +1245,9 @@ function deleteLifeProject(projectId) {
   const prevProjects = deepClone(projects);
   const prevMap = deepClone(safeNormalizeLifeNoteProjectMap(state.lifeNoteProjectMap));
   const prevSelId = state.selectedLifeProjectId;
+  const affectedNoteIds = state.lifeNotes
+    .filter(n => n.project === target.name || getLifeNoteProjectId(n) === projectId)
+    .map(n => n.id);
 
   state.lifeProjects = projects.filter(p => p.id !== projectId);
   const nextMap = deepClone(prevMap);
@@ -1174,30 +1255,49 @@ function deleteLifeProject(projectId) {
     if (nextMap[k] === projectId) delete nextMap[k];
   });
   state.lifeNoteProjectMap = nextMap;
+  state.lifeNotes.forEach(n => {
+    if (affectedNoteIds.includes(n.id)) n.project = '';
+  });
   if (state.selectedLifeProjectId === projectId) state.selectedLifeProjectId = '';
 
   const nextProjects = deepClone(state.lifeProjects);
   saveState();
   syncAuxStateDebounced();
   renderAll();
+  syncLifeProjectsToNotion({ deletedName: target.name });
 
   const entryId = pushUndoEntry({
     label: `일상 프로젝트 [${target.name}] 삭제`,
-    undo: () => {
+    undo: async () => {
       state.lifeProjects = deepClone(prevProjects);
       state.lifeNoteProjectMap = deepClone(prevMap);
       state.selectedLifeProjectId = prevSelId;
+      const affSet = new Set(affectedNoteIds);
+      state.lifeNotes.forEach(n => {
+        if (affSet.has(n.id)) n.project = target.name;
+      });
       saveState();
       syncAuxStateDebounced();
       renderAll();
+      await syncLifeProjectsToNotion();
+      if (isLiveMode()) {
+        for (const n of state.lifeNotes) {
+          if (affSet.has(n.id)) await pushLifeNoteUpdate(n, false);
+        }
+      }
     },
     redo: () => {
       state.lifeProjects = deepClone(nextProjects);
       state.lifeNoteProjectMap = deepClone(nextMap);
+      const affSet = new Set(affectedNoteIds);
+      state.lifeNotes.forEach(n => {
+        if (affSet.has(n.id)) n.project = '';
+      });
       if (state.selectedLifeProjectId === projectId) state.selectedLifeProjectId = '';
       saveState();
       syncAuxStateDebounced();
       renderAll();
+      syncLifeProjectsToNotion({ deletedName: target.name });
     },
   });
 
@@ -1300,6 +1400,7 @@ function assignSelectedLifeNoteProject(noteId, nextProjectId) {
   saveState(`[${projName}]로 이동되었습니다`);
   syncAuxStateDebounced();
   renderAll();
+  scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 250);
 
   pushUndoEntry({
     label: `기록 [${note.title}] 프로젝트 [${projName}] 변경`,
@@ -1308,12 +1409,14 @@ function assignSelectedLifeNoteProject(noteId, nextProjectId) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
+      scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 250);
     },
     redo: () => {
       setLifeNoteProjectMapping(note, cleanNext);
       saveState();
       syncAuxStateDebounced();
       renderAll();
+      scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 250);
     },
   });
 }
@@ -1756,6 +1859,7 @@ async function archiveWeeklySettlement() {
     id: tempId,
     date: TODAY_STR,
     tag: '주간결산',
+    project: weeklyProjName,
     title,
     photoUrl: '',
     resolvedPhotoUrl: '',
@@ -1898,14 +2002,16 @@ async function addQuickLifeNote(e) {
     : (cats.some(c => c.name === '일상') ? '일상' : (cats[0]?.name || '일상'));
 
   const selProjId = typeof state.selectedLifeProjectId === 'string' ? state.selectedLifeProjectId : '';
-  const assignProjId = (selProjId && selProjId !== '__UNASSIGNED__' && safeNormalizeLifeProjects(state.lifeProjects).some(p => p.id === selProjId))
-    ? selProjId
-    : '';
+  const assignProjObj = (selProjId && selProjId !== '__UNASSIGNED__')
+    ? (safeNormalizeLifeProjects(state.lifeProjects).find(p => p.id === selProjId) || null)
+    : null;
+  const assignProjId = assignProjObj ? assignProjObj.id : '';
 
   const newNote = {
     id: 'temp-ln-' + Date.now(),
     date: TODAY_STR,
     tag,
+    project: assignProjObj ? assignProjObj.name : '',
     title,
     photoUrl: '',
     resolvedPhotoUrl: '',
@@ -1930,7 +2036,8 @@ async function addQuickLifeNote(e) {
           (newNote.body || '') !== (res.note.body || '') ||
           (newNote.photoUrl || '') !== (res.note.photoUrl || '') ||
           (newNote.date || '') !== (res.note.date || '') ||
-          (newNote.tag || '') !== (res.note.tag || '');
+          (newNote.tag || '') !== (res.note.tag || '') ||
+          (newNote.project || '') !== (res.note.project || '');
 
         newNote.id = res.note.id || newNote.id;
         if (res.note.notionPageId) newNote.notionPageId = res.note.notionPageId;

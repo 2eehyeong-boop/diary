@@ -10,7 +10,7 @@ function renderLesson() {
   const weekEndStr = monToFri[4].date;
 
   // Nearest 10 upcoming academic + duty('근무') events (night & weekend included, no scrollbar)
-  const isDutySchedule = (e) => String(e.title || '').includes('근무');
+  const isDutySchedule = (e) => e.category === '근무' || String(e.title || '').includes('근무');
   const academicEvents = state.events
     .filter(e => e.date >= TODAY_STR && (e.category === '학사일정' || isDutySchedule(e)))
     .slice()
@@ -20,10 +20,10 @@ function renderLesson() {
     })
     .slice(0, 10);
 
-  // Map this week's 수업·면학 events with overlap/연강 spans
+  // Map this week's 수업·면학 + 근무 events with overlap/연강 spans
   const cellStartMap = Array.from({ length: slots.length }, () => [[], [], [], [], []]);
   const weekLessons = state.events
-    .filter(e => e.category === '수업·면학' && e.date >= weekStartStr && e.date <= weekEndStr)
+    .filter(e => (e.category === '수업·면학' || e.category === '근무') && e.date >= weekStartStr && e.date <= weekEndStr)
     .slice()
     .sort((a, b) => (a.startTime || '08:40').localeCompare(b.startTime || '08:40'));
 
@@ -120,9 +120,9 @@ function renderLesson() {
             const isDuty = isDutySchedule(ev);
             const timeInfo = ev.startTime ? ` ${ev.startTime}${ev.endTime ? '~' + ev.endTime : ''}` : '';
             const tooltip = `${ev.date}${timeInfo} · ${ev.title}${ev.description ? '\n' + ev.description : ''}`;
-            return `<div class="h-[23px] flex items-center gap-1.5 text-[10.5px] px-2 rounded-md leading-tight shrink-0 ${isDuty ? 'bg-[#FCEAE8] border border-[#F2C8C4]/80' : 'bg-[#F6F4EE]'}" title="${esc(tooltip)}">
-                <span class="text-[10px] font-bold shrink-0 ${isDuty ? 'text-[#A8322B]' : 'text-[#1E2D5A]'}">${ev.date.slice(5)}</span>
-                <span class="truncate flex-1 ${isDuty ? 'font-semibold text-[#8F2822]' : 'font-medium text-[#2C2B28]'}">${esc(ev.title)}</span>
+            return `<div class="h-[23px] flex items-center gap-1.5 text-[10.5px] px-2 rounded-md leading-tight shrink-0 ${isDuty ? 'bg-[#FCECF0] border border-[#F2CFD8]/90' : 'bg-[#F6F4EE]'}" title="${esc(tooltip)}">
+                <span class="text-[10px] font-bold shrink-0 ${isDuty ? 'text-[#8C2D46]' : 'text-[#1E2D5A]'}">${ev.date.slice(5)}</span>
+                <span class="truncate flex-1 ${isDuty ? 'font-semibold text-[#8C2D46]' : 'font-medium text-[#2C2B28]'}">${esc(ev.title)}</span>
               </div>`;
           }).join('')}
         </div>
@@ -230,7 +230,7 @@ function renderLesson() {
                                     onclick="handleLessonSlotClick('${escJs(ev.id)}')"
                                     oncontextmenu="event.preventDefault(); openTimetableEventModal('${escJs(ev.id)}')"
                                     title="${esc((ev.startTime || '') + (ev.endTime ? '~' + ev.endTime : '') + ' ' + ev.title + (ev.description ? '\n' + ev.description : '') + '\n드래그: 이동 / 꾹 누르기(우클릭): 캘린더·색상 편집')}"
-                                    class="link-box-btn w-full flex-1 min-h-[32px] lg:min-h-0 px-0.5 py-0.5 rounded text-center cursor-grab active:cursor-grabbing hover:opacity-85 transition-all flex flex-col items-center justify-center gap-0 leading-tight ${subjectClass(ev.title, subjKey)} ${isSlotSelected ? 'ring-2 ring-[#1E2D5A]' : ''}">
+                                    class="link-box-btn w-full flex-1 min-h-[32px] lg:min-h-0 px-0.5 py-0.5 rounded text-center cursor-grab active:cursor-grabbing hover:opacity-85 transition-all flex flex-col items-center justify-center gap-0 leading-tight ${subjectClass(ev.title, subjKey, ev.category)} ${isSlotSelected ? 'ring-2 ring-[#1E2D5A]' : ''}">
                                     <div class="w-full font-bold line-clamp-2 break-words" style="font-size: 9.5pt; line-height: 1.12;">${esc(line1Title)}</div>
                                     ${line2Room ? `<div class="w-full font-medium opacity-90 truncate" style="font-size: 8.5pt; line-height: 1.1;">${esc(line2Room)}</div>` : ''}
                                     ${line3Session ? `<div class="w-full font-semibold opacity-85 truncate" style="font-size: 8.2pt; line-height: 1.08;">${esc(line3Session)}</div>` : ''}
@@ -251,6 +251,10 @@ function renderLesson() {
         ${state.lessonSlotAddTarget ? `
           <form onsubmit="submitLessonSlotInlineAdd(event)" class="mt-1.5 pt-1.5 border-t border-[#EFECE4] flex flex-wrap items-center gap-1 text-xs shrink-0">
             <span class="text-[10.5px] font-bold text-[#1E2D5A]">${state.lessonSlotAddTarget.date.slice(5)} ${slots[state.lessonSlotAddTarget.periodIdx]?.period || ''}:</span>
+            <select id="inline-slot-cat" onchange="toggleInlineSlotCatPlaceholder()" class="bg-[#F6F4EE] border border-[#E5E0D5] rounded px-1 py-0.5 text-[10.5px] font-bold text-[#1E2D5A] focus:outline-none">
+              <option value="수업·면학">수업</option>
+              <option value="근무">근무</option>
+            </select>
             <input id="inline-slot-subj" type="text" value="${esc(activeSubj)}" placeholder="과목(공강)" class="w-16 bg-[#FCFBF7] border border-[#E5E0D5] rounded px-1.5 py-0.5 text-xs" />
             <input id="inline-slot-cls" type="text" placeholder="교실(3-1)" class="w-14 bg-[#FCFBF7] border border-[#E5E0D5] rounded px-1.5 py-0.5 text-xs" />
             <div class="ml-auto flex gap-1">
@@ -570,7 +574,7 @@ async function handleTimetableDrop(e, targetDateStr, targetPeriodIdx) {
         await callGasApi('updateCalendarEvent', {
           calendarId: ev.calendarId,
           gcalEventId: ev.gcalEventId,
-          category: '수업·면학',
+          category: ev.category || '수업·면학',
           date: ev.date,
           isAllDay: false,
           startTime: ev.startTime,
@@ -645,9 +649,18 @@ function openTimetableEventModal(eventId) {
         </div>
       </div>
 
-      <div>
-        <label class="block text-[11px] font-bold text-[#6B6760] mb-1">구글 캘린더 제목 (과목명 (교실명) 형태 시 교실·차시 분리 · 시간 겹치면 자동 연강)</label>
-        <input id="tte-title" type="text" required value="${esc(ev.title)}" class="w-full text-xs font-semibold bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1E2D5A]" />
+      <div class="grid grid-cols-12 gap-2">
+        <div class="col-span-4">
+          <label class="block text-[11px] font-bold text-[#6B6760] mb-1">캘린더 분류</label>
+          <select id="tte-cat" class="w-full text-xs font-bold bg-white border border-[#E5E0D5] rounded-lg px-2 py-1.5 text-[#1E2D5A] focus:outline-none focus:border-[#1E2D5A]">
+            <option value="수업·면학" ${ev.category !== '근무' ? 'selected' : ''}>수업·면학</option>
+            <option value="근무" ${ev.category === '근무' ? 'selected' : ''}>근무</option>
+          </select>
+        </div>
+        <div class="col-span-8">
+          <label class="block text-[11px] font-bold text-[#6B6760] mb-1">제목 (과목명 (교실명) · 시간 겹치면 자동 연강)</label>
+          <input id="tte-title" type="text" required value="${esc(ev.title)}" class="w-full text-xs font-semibold bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1E2D5A]" />
+        </div>
       </div>
 
       <div>
@@ -694,6 +707,7 @@ async function saveTimetableEventModal(e, eventId) {
   const ev = state.events.find(x => x.id === eventId);
   if (!ev) return;
 
+  const nextCat = document.getElementById('tte-cat')?.value === '근무' ? '근무' : '수업·면학';
   const nextDate = document.getElementById('tte-date')?.value || ev.date;
   const nextStart = normalizeTimeInput(document.getElementById('tte-start')?.value, ev.startTime || '08:40');
   const nextEnd = normalizeTimeInput(document.getElementById('tte-end')?.value, addMinutesToTimeStr(nextStart, 50));
@@ -702,6 +716,7 @@ async function saveTimetableEventModal(e, eventId) {
   if (!nextTitle) return;
 
   const prevSnap = {
+    category: ev.category || '수업·면학',
     date: ev.date,
     startTime: ev.startTime,
     endTime: ev.endTime,
@@ -709,6 +724,7 @@ async function saveTimetableEventModal(e, eventId) {
     description: ev.description || '',
   };
   const nextSnap = {
+    category: nextCat,
     date: nextDate,
     startTime: nextStart,
     endTime: nextEnd,
@@ -717,25 +733,39 @@ async function saveTimetableEventModal(e, eventId) {
   };
 
   const applyTtSnap = async (snap) => {
+    const fromCat = ev.category || '수업·면학';
+    const fromCalId = ev.calendarId;
+    const fromGcalId = ev.gcalEventId;
+
+    ev.category = snap.category;
+    ev.gcal = CATEGORY_TO_GCAL[snap.category] || snap.category;
     ev.date = snap.date;
     ev.startTime = snap.startTime;
     ev.endTime = snap.endTime;
     ev.title = snap.title;
     ev.description = snap.description;
-    const parsed = parseLessonTitle(snap.title);
-    ev.subject = parsed.subject;
-    ev.className = parsed.className;
-    ev.isStudyHall = parsed.isStudyHall;
-    ev.isExam = parsed.isExam;
+    if (snap.category === '수업·면학') {
+      const parsed = parseLessonTitle(snap.title);
+      ev.subject = parsed.subject;
+      ev.className = parsed.className;
+      ev.isStudyHall = parsed.isStudyHall;
+      ev.isExam = parsed.isExam;
+    } else {
+      delete ev.subject;
+      delete ev.className;
+      delete ev.isStudyHall;
+      delete ev.isExam;
+    }
     saveState();
     renderAll();
 
-    if (isLiveMode() && ev.gcalEventId) {
+    if (isLiveMode() && fromGcalId) {
       try {
-        await callGasApi('updateCalendarEvent', {
-          calendarId: ev.calendarId,
-          gcalEventId: ev.gcalEventId,
-          category: '수업·면학',
+        const res = await callGasApi('updateCalendarEvent', {
+          calendarId: fromCalId,
+          gcalEventId: fromGcalId,
+          category: fromCat,
+          targetCategory: snap.category,
           date: ev.date,
           isAllDay: false,
           startTime: ev.startTime,
@@ -744,6 +774,11 @@ async function saveTimetableEventModal(e, eventId) {
           description: ev.description,
           done: ev.done,
         });
+        if (res?.moved && res.movedEvent) {
+          Object.assign(ev, res.movedEvent);
+          saveState();
+          renderAll();
+        }
       } catch (err) {
         showToast('구글 캘린더 수정 실패: ' + err.message, true);
       }
@@ -971,6 +1006,21 @@ function cancelLessonSlotInlineAdd() {
   renderAll();
 }
 
+function toggleInlineSlotCatPlaceholder() {
+  const cat = document.getElementById('inline-slot-cat')?.value || '수업·면학';
+  const subjEl = document.getElementById('inline-slot-subj');
+  const clsEl = document.getElementById('inline-slot-cls');
+  if (!subjEl || !clsEl) return;
+  if (cat === '근무') {
+    subjEl.placeholder = '근무명(야간)';
+    if (subjEl.value === state.selectedCurriculumSubject) subjEl.value = '';
+    clsEl.classList.add('hidden');
+  } else {
+    subjEl.placeholder = '과목(공강)';
+    clsEl.classList.remove('hidden');
+  }
+}
+
 async function submitLessonSlotInlineAdd(e) {
   e.preventDefault();
   if (!state.lessonSlotAddTarget) return;
@@ -978,12 +1028,12 @@ async function submitLessonSlotInlineAdd(e) {
   const slot = getPeriodSlots()[periodIdx] || getPeriodSlots()[0];
   const startTime = slot.start;
   const endTime = slot.end;
+  const cat = document.getElementById('inline-slot-cat')?.value === '근무' ? '근무' : '수업·면학';
   const rawSubject = document.getElementById('inline-slot-subj').value.trim();
-  const rawClassName = document.getElementById('inline-slot-cls').value.trim();
+  const rawClassName = cat === '근무' ? '' : document.getElementById('inline-slot-cls').value.trim();
   if (!rawSubject) return;
 
   const title = rawClassName ? `${rawSubject} (${rawClassName})` : rawSubject;
-  const parsed = parseLessonTitle(title);
   const newEv = {
     id: 'temp-ev-' + Date.now(),
     date,
@@ -991,23 +1041,26 @@ async function submitLessonSlotInlineAdd(e) {
     endTime,
     title,
     description: '',
-    category: '수업·면학',
-    gcal: CATEGORY_TO_GCAL['수업·면학'],
-    subject: parsed.subject,
-    className: parsed.className,
-    isStudyHall: parsed.isStudyHall,
-    isExam: parsed.isExam,
+    category: cat,
+    gcal: CATEGORY_TO_GCAL[cat] || cat,
     done: false
   };
+  if (cat === '수업·면학') {
+    const parsed = parseLessonTitle(title);
+    newEv.subject = parsed.subject;
+    newEv.className = parsed.className;
+    newEv.isStudyHall = parsed.isStudyHall;
+    newEv.isExam = parsed.isExam;
+  }
   state.events.push(newEv);
   state.lessonSlotAddTarget = null;
-  saveState('시간표에 일정이 추가되었습니다');
+  saveState(cat === '근무' ? '시간표에 근무 일정이 추가되었습니다' : '시간표에 일정이 추가되었습니다');
   renderAll();
 
   if (isLiveMode()) {
     try {
       const created = await callGasApi('createCalendarEvent', {
-        category: '수업·면학',
+        category: cat,
         date,
         startTime,
         endTime,
@@ -1034,7 +1087,7 @@ function handleLessonSlotClick(eventId) {
   const meta = sessionMap[ev.id] || {};
   state.selectedLessonEventId = eventId;
 
-  if (meta.isExcluded) {
+  if (ev.category === '근무' || meta.isExcluded) {
     state.lessonRightMode = 'freePeriod';
   } else {
     state.lessonRightMode = 'curriculum';
@@ -1066,7 +1119,7 @@ async function deleteLessonSlotInline(eventId) {
     await callGasApi('deleteCalendarEvent', {
       calendarId: currentRef.calendarId,
       gcalEventId: currentRef.gcalEventId,
-      category: '수업·면학'
+      category: currentRef.category || '수업·면학'
     });
   };
 
@@ -1094,7 +1147,7 @@ async function deleteLessonSlotInline(eventId) {
 
       if (isLiveMode() && !canceled && pendingRec && pendingRec.committed) {
         const res = await callGasApi('createCalendarEvent', {
-          category: '수업·면학',
+          category: restored.category || '수업·면학',
           date: restored.date,
           startTime: restored.startTime || '',
           endTime: restored.endTime || '',
