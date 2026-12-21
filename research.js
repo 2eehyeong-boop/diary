@@ -14,17 +14,26 @@ const RESEARCH_SCHEMAS = {
     rightHeading: '수업 실행 설계',
     leftFields: [
       { type: 'input', key: '대단원', label: '대단원', placeholder: '대단원명 입력 (예: 현대 세계의 전개와 과제)' },
-      { type: 'textarea', key: '성취기준', label: '성취기준', pct: 18, minH: 58, placeholder: '성취기준 코드 및 원문 입력 (예: [12세사05-01] ...)' },
-      { type: 'textarea', key: '성취기준 해설 및 고려사항', label: '성취기준 해설 및 고려사항', pct: 44, minH: 96, placeholder: '교육과정 해설, 교수학습 방법 및 유의사항, 학생 오개념 등...' },
-      { type: 'textarea', key: '학습목표', label: '학습목표', pct: 24, minH: 64, placeholder: '차시별·단원별 학습목표 정리...' },
-      { type: 'hashtags', key: '키워드', label: '키워드', placeholder: '#키워드 입력 후 Enter' },
+      { type: 'textarea_fixed', key: '성취기준', label: '성취기준', heightCls: 'h-[68px]', placeholder: '성취기준 코드 및 원문 입력 (예: [12세사05-01] ...)' },
+      { type: 'textarea_fixed', key: '성취기준 해설 및 고려사항', label: '성취기준 해설 및 고려사항', heightCls: 'h-[154px]', placeholder: '교육과정 해설, 교수학습 방법 및 유의사항, 학생 오개념 등...' },
+      { type: 'textarea_fixed', key: '학습목표', label: '학습목표', heightCls: 'h-[76px]', placeholder: '차시별·단원별 학습목표 정리...' },
+      {
+        type: 'split_textareas',
+        pct: 1,
+        minH: 110,
+        items: [
+          { key: '교과서 활동', label: '교과서 활동', placeholder: '교과서 탐구활동 비교 및 재구성...' },
+          { key: '교과서 자료', label: '교과서 자료', placeholder: '교과서 수록 사료·지도·도표 정리...' },
+        ],
+      },
     ],
     rightFields: [
-      { type: 'textarea', key: '교과서 활동', label: '교과서 활동', pct: 38, minH: 90, placeholder: '출판사별 교과서 본문·사료·탐구활동 비교 및 재구성 아이디어...' },
-      { type: 'textarea', key: '관련자료', label: '관련자료', pct: 32, minH: 80, placeholder: '사료 원문, 영상, 도서 발췌, 통계, 지도 등 수업 보조자료...' },
-      { type: 'textarea', key: '발문', label: '발문', pct: 30, minH: 76, placeholder: '도입 질문, 핵심 탐구 발문, 토론·성찰 질문 목록...' },
+      { type: 'hashtags', key: '키워드', label: '키워드', heightCls: 'h-[86px]', placeholder: '키워드 입력 후 Enter (띄어쓰기 포함 가능)' },
+      { type: 'textarea', key: '학습내용', label: '학습내용', pct: 44, minH: 110, placeholder: '단원 핵심 학습내용 구조화 및 서술 정리...' },
+      { type: 'textarea', key: '관련자료', label: '관련자료', pct: 28, minH: 80, placeholder: '사료 원문, 영상, 도서 발췌, 통계, 지도 등 수업 보조자료...' },
+      { type: 'textarea', key: '발문', label: '발문', pct: 28, minH: 80, placeholder: '도입 질문, 핵심 탐구 발문, 토론·성찰 질문 목록...' },
     ],
-    primarySection: '교과서 활동',
+    primarySection: '학습내용',
   },
   '도서': {
     titleLabel: '도서명',
@@ -46,7 +55,7 @@ const RESEARCH_SCHEMAS = {
 
 const ALL_KNOWN_RESEARCH_KEYS = new Set([
   '대단원', '성취기준', '성취기준 해설 및 고려사항', '학습목표', '키워드',
-  '교과서 활동', '관련자료', '발문',
+  '교과서 활동', '교과서 자료', '학습내용', '관련자료', '발문',
   '저자/출판사', '별점', '핵심 요약', '목차', '독서감상', '교과연계',
 ]);
 
@@ -90,6 +99,8 @@ function getResearchSchemaOrderedKeys(tpl) {
     (list || []).forEach(f => {
       if (f.type === 'input_rating') {
         keys.push(f.key, f.ratingKey);
+      } else if (f.type === 'split_textareas') {
+        (f.items || []).forEach(sub => keys.push(sub.key));
       } else {
         keys.push(f.key);
       }
@@ -118,15 +129,37 @@ function formatResearchRatingText(score) {
 function parseResearchHashtags(raw) {
   const s = String(raw || '').trim();
   if (!s) return [];
-  return s
-    .split(/\s+/)
-    .map(tok => tok.replace(/^#+/, '').trim())
-    .filter(Boolean);
+  if (s.includes('#')) {
+    return s
+      .split('#')
+      .map(tok => tok.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+  }
+  if (s.includes(',')) {
+    return s
+      .split(',')
+      .map(tok => tok.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+  }
+  return [s.replace(/\s+/g, ' ').trim()];
+}
+
+function extractInputResearchHashtags(rawInput) {
+  const s = String(rawInput || '').trim();
+  if (!s) return [];
+  if (s.includes('#')) {
+    return s
+      .split('#')
+      .map(tok => tok.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+  }
+  const single = s.replace(/\s+/g, ' ').trim();
+  return single ? [single] : [];
 }
 
 function formatResearchHashtags(tags) {
   return (tags || [])
-    .map(t => String(t || '').replace(/^#+/, '').trim())
+    .map(t => String(t || '').replace(/^#+/, '').replace(/#/g, '').replace(/\s+/g, ' ').trim())
     .filter(Boolean)
     .map(t => `#${t}`)
     .join(' ');
@@ -303,11 +336,12 @@ function renderResearchFieldListHtml(noteId, fields, data) {
 
     if (f.type === 'hashtags') {
       const tags = parseResearchHashtags(data[f.key]);
+      const boxHeightCls = f.heightCls || 'min-h-[40px] max-h-[68px]';
       return `
         <div class="shrink-0 space-y-1">
           <label class="block text-[11px] font-bold text-[#4C6B66]">${esc(f.label)}</label>
           <div onclick="document.getElementById('res-hash-input')?.focus()"
-            class="min-h-[40px] max-h-[68px] overflow-y-auto paper-scroll p-1.5 rounded-lg bg-[#FCFBF7] border border-[#E5E0D5] focus-within:border-[#2E8B7E] flex flex-wrap items-center gap-1 cursor-text">
+            class="${boxHeightCls} overflow-y-auto paper-scroll p-1.5 rounded-lg bg-[#FCFBF7] border border-[#E5E0D5] focus-within:border-[#2E8B7E] flex flex-wrap content-start items-start gap-1 cursor-text">
             ${tags.map((t, tIdx) => `
               <button type="button" onclick="event.stopPropagation(); removeResearchHashtag('${escJs(noteId)}', '${escJs(f.key)}', ${tIdx})" title="클릭하여 삭제"
                 class="group inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#DFF3EF] text-[#1D544C] border border-[#A8DCD2] hover:bg-[#FCEAE8] hover:text-[#A8322B] hover:border-[#F2C8C4] transition-colors cursor-pointer">
@@ -317,9 +351,25 @@ function renderResearchFieldListHtml(noteId, fields, data) {
             `).join('')}
             <input id="res-hash-input" type="text"
               onkeydown="handleResearchHashtagKey(event, '${escJs(noteId)}', '${escJs(f.key)}')"
-              placeholder="${tags.length === 0 ? esc(f.placeholder) : '+ #태그...'}"
-              class="min-w-[90px] flex-1 bg-transparent text-xs text-[#2C2B28] placeholder-[#99948B] px-1 py-0.5 focus:outline-none" />
+              placeholder="${tags.length === 0 ? esc(f.placeholder) : '+ 키워드 입력 후 Enter...'}"
+              class="min-w-[120px] flex-1 bg-transparent text-xs text-[#2C2B28] placeholder-[#99948B] px-1 py-0.5 focus:outline-none" />
           </div>
+        </div>
+      `;
+    }
+
+    if (f.type === 'split_textareas') {
+      return `
+        <div style="flex: ${f.pct || 1} 1 0%;${f.minH ? ` min-height: ${f.minH}px;` : ' min-height: 0;'}" class="grid grid-cols-1 sm:grid-cols-2 gap-2 overflow-hidden">
+          ${(f.items || []).map(sub => `
+            <div class="flex flex-col min-h-0 min-w-0 overflow-hidden">
+              <label class="block text-[11px] font-bold text-[#4C6B66] mb-1 shrink-0">${esc(sub.label)}</label>
+              <textarea id="res-field-${esc(sub.key)}"
+                oninput="updateResearchField('${escJs(noteId)}', '${escJs(sub.key)}', this.value)"
+                placeholder="${esc(sub.placeholder || '')}"
+                class="flex-1 w-full h-full min-h-0 resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2 text-[#2C2B28] focus:outline-none focus:border-[#2E8B7E] paper-scroll">${esc(data[sub.key] || '')}</textarea>
+            </div>
+          `).join('')}
         </div>
       `;
     }
@@ -544,55 +594,28 @@ function renderResearch() {
         <button type="submit" class="px-2.5 py-1 rounded-lg bg-[#1D544C] hover:bg-[#153F39] text-white text-[11px] font-semibold cursor-pointer shrink-0">추가</button>
       </form>
 
-      <!-- 1-Column Compact Text List (No photos) -->
-      <div data-scroll-key="research-notes-list" class="flex-1 min-h-[200px] lg:min-h-0 overflow-y-auto paper-scroll space-y-1.5 pr-0.5">
+      <!-- 1-Column Single-Line Compact List: 단원명 + 연구 영역(속성) -->
+      <div data-scroll-key="research-notes-list" class="flex-1 min-h-[200px] lg:min-h-0 overflow-y-auto paper-scroll space-y-1 pr-0.5">
         ${filteredNotes.length === 0
           ? `<div class="p-6 text-center text-xs text-[#99948B] bg-white border border-[#E5E0D5] rounded-xl">${q ? '검색 조건에 맞는 연구 노트가 없습니다.' : '등록된 연구 노트가 없습니다.'}</div>`
           : filteredNotes.map(n => {
             const isSel = selectedNote && selectedNote.id === n.id;
             const tpl = getEffectiveResearchTemplate(n, areaByName);
             const tplMeta = getResearchTemplateMeta(tpl);
-            const parsed = parseResearchNoteData(tpl, n.body);
-            const dateShort = (n.date || '').slice(5);
-
-            let subLineHtml = '';
-            if (tpl === '수업설계') {
-              const unit = String(parsed['대단원'] || '').trim();
-              const kws = String(parsed['키워드'] || '').trim();
-              const std = String(parsed['성취기준'] || '').trim().split(/\r?\n/)[0];
-              const parts = [];
-              if (unit) parts.push(`<span class="font-semibold text-[#1D544C]/85">${esc(unit)}</span>`);
-              if (kws) parts.push(`<span class="text-[#6B6760]">${esc(kws)}</span>`);
-              else if (std) parts.push(`<span class="text-[#8C867C]">${esc(std)}</span>`);
-              subLineHtml = parts.join('<span class="mx-1 opacity-40">·</span>');
-            } else {
-              const author = String(parsed['저자/출판사'] || '').trim();
-              const ratingNum = parseInt(parsed['별점'], 10) || 0;
-              const summary = String(parsed['핵심 요약'] || '').trim().split(/\r?\n/)[0];
-              const parts = [];
-              if (author) parts.push(`<span class="font-medium text-[#5E5A53]">${esc(author)}</span>`);
-              if (ratingNum > 0) parts.push(`<span class="text-[#D4A738] tracking-tighter">${'★'.repeat(ratingNum)}</span>`);
-              if (!author && summary) parts.push(`<span class="text-[#8C867C]">${esc(summary)}</span>`);
-              subLineHtml = parts.join('<span class="mx-1 opacity-40">·</span>');
-            }
+            const areaLabel = String(n.area || '').trim();
 
             return `
               <div onclick="selectResearchNote('${escJs(n.id)}')"
-                title="${esc((n.area ? '[' + n.area + '] ' : '') + n.title)}"
-                class="px-2.5 py-2 rounded-xl border transition-all cursor-pointer space-y-1 ${isSel ? 'res-note-active shadow-xs' : 'bg-white border-[#E5E0D5] hover:bg-[#FAF9F5]'}">
-                <div class="flex items-center justify-between gap-1.5 min-w-0">
-                  <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                    <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color:${tplMeta.dotColor}"></span>
-                    <span class="text-xs font-bold truncate ${isSel ? 'text-[#174942]' : 'text-[#2C2B28]'}">${esc(n.title)}</span>
-                  </div>
-                  ${dateShort ? `<span class="text-[9.5px] text-[#99948B] shrink-0">${esc(dateShort)}</span>` : ''}
+                title="${esc(n.title + (areaLabel ? ' · ' + areaLabel : ' · 미배정'))}"
+                class="px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-1.5 min-w-0 ${isSel ? 'res-note-active shadow-xs' : 'bg-white border-[#E5E0D5] hover:bg-[#FAF9F5]'}">
+                <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                  <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color:${tplMeta.dotColor}"></span>
+                  <span class="text-xs font-bold truncate ${isSel ? 'text-[#174942]' : 'text-[#2C2B28]'}">${esc(n.title)}</span>
                 </div>
-                ${(!activeArea && n.area) || subLineHtml ? `
-                  <div class="flex items-center gap-1.5 text-[10px] truncate leading-tight pl-3">
-                    ${(!activeArea && n.area) ? `<span class="px-1 py-[0.5px] rounded text-[9px] font-bold shrink-0 ${tplMeta.badgeCls}">${esc(n.area)}</span>` : ''}
-                    <span class="truncate">${subLineHtml || ''}</span>
-                  </div>
-                ` : ''}
+                ${areaLabel
+                  ? `<span class="px-1.5 py-[1px] rounded text-[9.5px] font-bold shrink-0 max-w-[44%] truncate ${tplMeta.badgeCls}">${esc(areaLabel)}</span>`
+                  : `<span class="px-1.5 py-[1px] rounded text-[9.5px] font-semibold shrink-0 bg-[#F2EFEA] text-[#8C867C]">미배정</span>`
+                }
               </div>
             `;
           }).join('')
@@ -654,7 +677,7 @@ function renderResearch() {
         <!-- 2-COLUMN RESEARCH WORKSPACE (Left 45% : Right 55%) -->
         <div class="flex-1 min-h-0 flex flex-col lg:flex-row gap-3 overflow-y-auto lg:overflow-hidden paper-scroll">
           <!-- LEFT COLUMN (45%): Title + Curriculum / Book Structure -->
-          <div class="w-full lg:w-[45%] flex flex-col gap-2 min-h-[340px] lg:min-h-0 lg:overflow-hidden lg:pr-2.5 lg:border-r border-[#EFECE4]">
+          <div data-scroll-key="research-left-col" class="w-full lg:w-[45%] flex flex-col gap-2 min-h-[340px] lg:min-h-0 lg:overflow-y-auto paper-scroll lg:pr-2.5 lg:border-r border-[#EFECE4]">
             <div class="shrink-0 space-y-1">
               <label class="block text-[11px] font-bold text-[#1D544C]">${esc(schema.titleLabel)}</label>
               <input id="res-detail-title" type="text" value="${esc(selectedNote.title)}"
@@ -1355,10 +1378,11 @@ function setResearchFieldRating(id, ratingKey, score) {
 }
 
 function handleResearchHashtagKey(e, id, fieldKey) {
+  if (e.isComposing || e.keyCode === 229) return;
   if (e.key !== 'Enter') return;
   e.preventDefault();
-  const raw = e.target.value.trim().replace(/^#+/, '').trim();
-  if (!raw) return;
+  const incoming = extractInputResearchHashtags(e.target.value);
+  if (incoming.length === 0) return;
   const note = state.researchNotes.find(x => x.id === id);
   if (!note) return;
   const areaByName = new Map(safeNormalizeResearchAreas(state.researchAreas).map(a => [a.name, a]));
@@ -1367,8 +1391,7 @@ function handleResearchHashtagKey(e, id, fieldKey) {
   const prevBody = note.body || '';
   const data = parseResearchNoteData(tpl, note.body);
   const tags = parseResearchHashtags(data[fieldKey]);
-  raw.split(/\s+/).forEach(tok => {
-    const clean = tok.replace(/^#+/, '').trim();
+  incoming.forEach(clean => {
     if (clean && !tags.includes(clean)) tags.push(clean);
   });
   data[fieldKey] = formatResearchHashtags(tags);
@@ -1414,12 +1437,16 @@ async function saveToastResearchNoteDetail(id) {
         const hInp = document.getElementById('res-hash-input');
         if (hInp && hInp.value.trim()) {
           const tags = parseResearchHashtags(data[f.key]);
-          hInp.value.trim().split(/\s+/).forEach(tok => {
-            const clean = tok.replace(/^#+/, '').trim();
+          extractInputResearchHashtags(hInp.value).forEach(clean => {
             if (clean && !tags.includes(clean)) tags.push(clean);
           });
           data[f.key] = formatResearchHashtags(tags);
         }
+      } else if (f.type === 'split_textareas') {
+        (f.items || []).forEach(sub => {
+          const el = document.getElementById(`res-field-${sub.key}`);
+          if (el) data[sub.key] = el.value;
+        });
       } else {
         const el = document.getElementById(`res-field-${f.key}`);
         if (el) data[f.key] = el.value;
