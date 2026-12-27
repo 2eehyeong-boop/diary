@@ -78,8 +78,8 @@ function renderWork() {
 
   // COL 1 (27%, Full Height): 로드맵 (통합 프로젝트 100% 채움)
   const col1 = `
-    <section class="w-full lg:w-[27%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
-      <div class="flex-1 min-h-[260px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col gap-2 overflow-hidden">
+    <section class="w-full md:w-[38%] lg:w-[27%] h-[260px] md:h-[46%] md:min-h-[300px] lg:h-full lg:min-h-0 shrink-0 p-3 sm:p-3.5 border-b md:border-r lg:border-b-0 border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
+      <div class="flex-1 min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col gap-2 overflow-hidden">
         <div class="flex items-center justify-between gap-1 shrink-0">
           <h2 class="text-sm font-bold text-[#1E2D5A] truncate">로드맵</h2>
           <button type="button" onclick="openWorkProjectModal(null)" class="px-2 py-0.5 rounded-md bg-[#F6F4EE] hover:bg-[#EAE6DC] border border-[#E5E0D5] text-[10.5px] font-semibold text-[#1E2D5A] cursor-pointer shrink-0">+ 프로젝트</button>
@@ -150,7 +150,7 @@ function renderWork() {
 
   // COL 2 (39%): 업무 실행 보드 (맨 뒤 별표 클릭 시 달력 표시) + 하단 프로젝트 메모
   const col2 = `
-    <section class="w-full lg:w-[39%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2.5 lg:overflow-hidden min-w-0">
+    <section class="w-full md:w-[62%] lg:w-[39%] h-[420px] md:h-[46%] md:min-h-[300px] lg:h-full lg:min-h-0 shrink-0 p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2.5 overflow-hidden min-w-0">
       <!-- 상단 상태 필터 바 -->
       <div class="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
         <div class="flex items-center gap-1.5 min-w-0">
@@ -179,7 +179,7 @@ function renderWork() {
       </form>
 
       <!-- 업무 목록 (맨 뒤 별표 클릭 시 달력에 추가/해제) -->
-      <div data-scroll-key="work-tasks" class="flex-1 min-h-[180px] lg:min-h-0 overflow-y-auto paper-scroll space-y-1.5 pr-0.5">
+      <div data-scroll-key="work-tasks" class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1.5 pr-0.5">
         ${filteredTasks.length === 0
           ? `<div class="p-6 text-center text-xs text-[#99948B] bg-white border border-[#E5E0D5] rounded-xl">조건에 해당하는 업무가 없습니다.</div>`
           : filteredTasks.map(t => {
@@ -218,7 +218,7 @@ function renderWork() {
 
       <!-- 중앙 하단: 선택된 프로젝트 메모 (통짜 1칸, 구글 드라이브 work.json 연동) -->
       ${activeProject ? `
-        <div class="h-[30%] min-h-[145px] bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col gap-1.5 shrink-0 overflow-hidden">
+        <div class="h-[34%] min-h-[116px] lg:h-[30%] lg:min-h-[145px] bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col gap-1.5 shrink-0 overflow-hidden">
           <div class="flex items-center justify-between gap-2 shrink-0">
             <span class="text-xs font-bold text-[#1E2D5A] truncate">${esc(activeProject.name)} 메모</span>
             <button type="button" onclick="saveToastWorkProjectMemo('${escJs(activeProject.id)}')" class="px-2.5 py-0.5 rounded-md bg-[#1E2D5A] hover:bg-[#152144] text-white text-[10.5px] font-semibold cursor-pointer shrink-0">저장</button>
@@ -234,11 +234,11 @@ function renderWork() {
 
   // COL 3 (34%): 상단 (좌: 미니 달력 / 우: 행정 링크) + 하단: 선택한 업무 상세 카드
   const col3 = `
-    <section class="w-full lg:w-[34%] lg:h-full p-3 sm:p-3.5 flex flex-col gap-2.5 lg:overflow-hidden min-w-0">
+    <section class="w-full lg:w-[34%] min-h-[560px] md:h-[54%] md:min-h-[380px] lg:h-full lg:min-h-0 shrink-0 p-3 sm:p-3.5 flex flex-col md:flex-row lg:flex-col gap-2.5 md:overflow-hidden min-w-0">
       <!-- 상단: 좌측 미니 달력 + 우측 행정 링크 -->
-      <div class="h-[205px] grid grid-cols-12 gap-2 shrink-0">
+      <div class="h-[205px] md:h-full md:w-[38%] lg:w-full lg:h-[205px] flex flex-row md:flex-col lg:flex-row gap-2 shrink-0 min-h-0">
         <!-- 좌: 미니 달력 -->
-        <div class="col-span-7 bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col justify-between overflow-hidden">
+        <div class="w-[58%] md:w-full md:h-[205px] lg:w-[58%] lg:h-full shrink-0 bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col justify-between overflow-hidden">
           <div class="flex items-center justify-between shrink-0">
             <button type="button" onclick="resetWorkMiniCalMonth()" class="text-[11px] font-bold text-[#1E2D5A] hover:underline cursor-pointer">${mYear}.${String(mMonth + 1).padStart(2, '0')}</button>
             <div class="flex items-center gap-1">
@@ -255,7 +255,7 @@ function renderWork() {
         </div>
 
         <!-- 우: 행정 링크 -->
-        <div class="col-span-5 bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col gap-1.5 overflow-hidden">
+        <div class="w-[42%] md:w-full md:flex-1 md:min-h-0 lg:w-[42%] lg:h-full bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col gap-1.5 overflow-hidden">
           <div class="flex items-center justify-between shrink-0">
             <h3 class="text-[11px] font-bold text-[#1E2D5A]">행정 링크</h3>
             <button type="button" onclick="openLinkModal('work', null)" class="text-[10px] font-semibold text-[#1E2D5A] hover:underline cursor-pointer">+ 추가</button>
@@ -281,9 +281,9 @@ function renderWork() {
 
       <!-- 하단: 선택한 업무 상세 카드 -->
       ${!selectedTask
-        ? `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex flex-col items-center justify-center text-center gap-1"><div class="text-sm font-bold text-[#1E2D5A]">선택된 업무가 없습니다</div><div class="text-xs text-[#8C867C]">가운데 목록에서 업무를 선택하거나 새 업무를 추가하세요.</div></div>`
+        ? `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl"></div>`
         : `
-          <div class="flex-1 min-h-[300px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3.5 flex flex-col space-y-2.5 overflow-hidden">
+          <div class="flex-1 min-h-[340px] md:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3.5 flex flex-col space-y-2.5 overflow-hidden">
             <div class="flex items-center gap-2 shrink-0">
               <input id="wd-title" type="text" value="${esc(selectedTask.title)}"
                 oninput="updateSelectedWorkTaskField('${escJs(selectedTask.id)}', 'title', this.value, false)"
@@ -347,7 +347,7 @@ function renderWork() {
   `;
 
   return `
-    <div data-scroll-key="work-root" class="flex-1 flex flex-col lg:flex-row min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
+    <div data-scroll-key="work-root" class="flex-1 flex flex-col md:flex-row md:flex-wrap lg:flex-nowrap content-start lg:content-stretch min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
       ${col1}${col2}${col3}
     </div>
   `;

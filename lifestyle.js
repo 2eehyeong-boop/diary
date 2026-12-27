@@ -684,7 +684,7 @@ function renderLifestyle() {
   // COL 1 (22%): 주간 목표 / 주간 루틴 / 하루 기록(일~토 전체 확장)
   // =========================================================================
   const col1 = `
-    <section class="w-full lg:w-[22%] lg:h-full p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
+    <section class="w-full md:w-[36%] lg:w-[22%] md:h-[46%] md:min-h-[340px] lg:h-full lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b md:border-r lg:border-b-0 border-[#E5E0D5] flex flex-col gap-2 md:overflow-hidden min-w-0">
       <!-- 1. 주간 목표 + 주간 결산 -->
       <div class="bg-white border border-[#E5E0D5] rounded-xl p-2 space-y-1.5 shrink-0">
         <div class="flex items-center justify-between">
@@ -761,7 +761,7 @@ function renderLifestyle() {
       </div>
 
       <!-- 3. 하루 기록 (일~토 세로 전체 확장 · 주간 결산 시 회고 연동) -->
-      <div class="flex-1 min-h-[260px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-col gap-1.5 overflow-hidden">
+      <div class="flex-1 min-h-[240px] md:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-col gap-1 overflow-hidden">
         <div class="flex items-center justify-between shrink-0">
           <h3 class="text-xs font-bold text-[#1E2D5A]">하루 기록</h3>
           <span class="text-[9.5px] text-[#99948B]">결산 시 회고 연동</span>
@@ -777,7 +777,7 @@ function renderLifestyle() {
                   ? 'bg-[#E8EFFA] text-[#4A749C]'
                   : 'bg-[#F2EFE8] text-[#5E5A53]';
             return `
-              <div class="flex-1 min-h-[48px] flex items-stretch gap-1.5 rounded-lg p-1 transition-colors ${isToday ? 'bg-[#FBF6E8] ring-1 ring-[#DFC78C]' : 'bg-[#FCFBF7] border border-[#EFECE4]'}">
+              <div class="flex-1 min-h-[40px] flex items-stretch gap-1.5 rounded-lg px-1 py-0.5 transition-colors ${isToday ? 'bg-[#FBF6E8] border border-[#DFC78C]' : 'bg-[#FCFBF7] border border-[#EFECE4]'}">
                 <div class="w-5 shrink-0 flex flex-col items-center justify-center">
                   <span class="w-5 h-5 rounded-md text-[10px] font-bold flex items-center justify-center ${dayCls}">${d}</span>
                 </div>
@@ -797,7 +797,7 @@ function renderLifestyle() {
   // COL 2 (13%): 일상 프로젝트 목록 (완료 영역 없음 · 무한 추가 · 드래그 순서 변경)
   // =========================================================================
   const col2Projects = `
-    <section class="w-full lg:w-[13%] lg:h-full p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
+    <section class="w-full md:w-[20%] lg:w-[13%] h-[210px] md:h-[46%] md:min-h-[340px] lg:h-full lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b md:border-r lg:border-b-0 border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1 shrink-0">
         <h2 class="text-sm font-bold text-[#1E2D5A] truncate">프로젝트</h2>
         <button type="button" onclick="toggleLifeProjectAddForm()"
@@ -832,7 +832,7 @@ function renderLifestyle() {
       </div>
 
       <!-- Flat Reorderable Project List (No completed section) -->
-      <div data-scroll-key="life-projects-list" class="flex-1 min-h-[120px] lg:min-h-0 overflow-y-auto paper-scroll space-y-1 pr-0.5">
+      <div data-scroll-key="life-projects-list" class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1 pr-0.5">
         ${lifeProjects.length === 0
           ? `<div class="p-3 text-center text-[10.5px] text-[#99948B] bg-white/70 border border-dashed border-[#E5E0D5] rounded-lg leading-relaxed">상단 '+ 추가'로<br/>일상 프로젝트를<br/>만들어보세요</div>`
           : lifeProjects.map(p => {
@@ -877,7 +877,7 @@ function renderLifestyle() {
     : (isUnassignedProj ? '미배정 기록' : '전체 기록');
 
   const col3Archive = `
-    <section class="w-full lg:w-[24%] lg:h-full p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
+    <section class="w-full md:w-[44%] lg:w-[24%] h-[320px] md:h-[46%] md:min-h-[340px] lg:h-full lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1.5 shrink-0">
         <h2 class="text-sm font-bold text-[#1E2D5A] truncate">${esc(archiveHeading)}</h2>
         <div class="flex items-center gap-1 shrink-0">
@@ -903,10 +903,10 @@ function renderLifestyle() {
       </form>
 
       <!-- 4-Column 3:4 Portrait Feed Grid -->
-      <div data-scroll-key="life-notes-grid" class="flex-1 min-h-[260px] lg:min-h-0 overflow-y-auto paper-scroll pr-0.5">
+      <div data-scroll-key="life-notes-grid" class="flex-1 min-h-0 overflow-y-auto paper-scroll p-0.5">
         ${filteredNotes.length === 0
           ? `<div class="p-6 text-center text-xs text-[#99948B] bg-white border border-[#E5E0D5] rounded-xl">선택한 프로젝트에 등록된 기록이 없습니다.</div>`
-          : `<div class="grid grid-cols-3 gap-1.5">
+          : `<div class="life-archive-grid">
               ${filteredNotes.map(n => {
                 const isSelected = selectedNote && selectedNote.id === n.id;
                 const notePhotos = getLifeNotePhotos(n);
@@ -969,12 +969,7 @@ function renderLifestyle() {
   // =========================================================================
   let col4Inner = '';
   if (!selectedNote) {
-    col4Inner = `
-      <div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex flex-col items-center justify-center text-center gap-1">
-        <div class="text-sm font-bold text-[#1E2D5A]">선택된 기록이 없습니다</div>
-        <div class="text-xs text-[#8C867C]">가운데 아카이브에서 기록을 선택하거나 새 기록을 추가하세요.</div>
-      </div>
-    `;
+    col4Inner = `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl"></div>`;
   } else {
     const noteTag = safeNormalizeLifeTag(selectedNote.tag);
     const schema = getLifeSchema(noteTag);
@@ -986,7 +981,7 @@ function renderLifestyle() {
     const noteProjId = getLifeNoteProjectId(selectedNote);
 
     col4Inner = `
-      <div class="flex-1 min-h-[480px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 flex flex-col gap-2 overflow-hidden">
+      <div class="flex-1 min-h-[480px] md:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 flex flex-col gap-2 overflow-hidden">
         <!-- TOP AREA: Left (6-Template Bar + 6 Rows) + Right Full-Height 3:4 Photo -->
         <div class="flex items-stretch gap-2.5 shrink-0">
           <!-- Left Block (~252px on lg, ~268px on xl) -->
@@ -1137,13 +1132,13 @@ function renderLifestyle() {
   }
 
   const col4Editor = `
-    <section class="w-full lg:w-[41%] lg:h-full p-2.5 sm:p-3 flex flex-col lg:overflow-hidden min-w-0">
+    <section class="w-full lg:w-[41%] min-h-[540px] md:h-[54%] md:min-h-[460px] lg:h-full lg:min-h-0 shrink-0 p-2.5 sm:p-3 flex flex-col md:overflow-hidden min-w-0">
       ${col4Inner}
     </section>
   `;
 
   return `
-    <div data-scroll-key="life-root" class="flex-1 flex flex-col lg:flex-row min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
+    <div data-scroll-key="life-root" class="flex-1 flex flex-col md:flex-row md:flex-wrap lg:flex-nowrap content-start lg:content-stretch min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
       ${col1}${col2Projects}${col3Archive}${col4Editor}
     </div>
   `;

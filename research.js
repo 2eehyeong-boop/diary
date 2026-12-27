@@ -408,7 +408,6 @@ function renderResearchRatingStars(noteId, ratingKey, score) {
 
 function renderResearchFieldListHtml(note, fields, data, areaTokens) {
   const noteId = note.id;
-  const labelStyle = `color:${areaTokens.text};`;
 
   return (fields || []).map(f => {
     if (f.type === 'book_meta_photo') {
@@ -439,7 +438,7 @@ function renderResearchFieldListHtml(note, fields, data, areaTokens) {
       const slots = getResearchPhotoSlots(note, 3);
       return `
         <div class="shrink-0 space-y-1">
-          <label class="block text-[11px] font-bold" style="${labelStyle}">${esc(f.label)}</label>
+          <label class="block text-[11px] font-bold text-[#6B6760]">${esc(f.label)}</label>
           <div class="grid grid-cols-3 gap-2">
             ${slots.map((item, idx) => renderResearchPhotoSlotBox(noteId, idx, item, 'w-full aspect-square', `사진 ${idx + 1}`, 3)).join('')}
           </div>
@@ -450,7 +449,7 @@ function renderResearchFieldListHtml(note, fields, data, areaTokens) {
     if (f.type === 'input') {
       return `
         <div class="shrink-0 space-y-1">
-          <label class="block text-[11px] font-bold" style="${labelStyle}">${esc(f.label)}</label>
+          <label class="block text-[11px] font-bold text-[#6B6760]">${esc(f.label)}</label>
           <input id="res-field-${esc(f.key)}" type="text" value="${esc(data[f.key] || '')}"
             oninput="updateResearchField('${escJs(noteId)}', '${escJs(f.key)}', this.value)"
             placeholder="${esc(f.placeholder || '')}"
@@ -462,7 +461,7 @@ function renderResearchFieldListHtml(note, fields, data, areaTokens) {
     if (f.type === 'textarea_fixed') {
       return `
         <div class="shrink-0 flex flex-col">
-          <label class="block text-[11px] font-bold mb-1 shrink-0" style="${labelStyle}">${esc(f.label)}</label>
+          <label class="block text-[11px] font-bold text-[#6B6760] mb-1 shrink-0">${esc(f.label)}</label>
           <textarea id="res-field-${esc(f.key)}"
             oninput="updateResearchField('${escJs(noteId)}', '${escJs(f.key)}', this.value)"
             placeholder="${esc(f.placeholder || '')}"
@@ -477,7 +476,7 @@ function renderResearchFieldListHtml(note, fields, data, areaTokens) {
       const chipStyle = `background-color:${areaTokens.bg};color:${areaTokens.text};border:1px solid ${areaTokens.border};`;
       return `
         <div class="shrink-0 space-y-1">
-          <label class="block text-[11px] font-bold" style="${labelStyle}">${esc(f.label)}</label>
+          <label class="block text-[11px] font-bold text-[#6B6760]">${esc(f.label)}</label>
           <div onclick="document.getElementById('res-hash-input')?.focus()"
             class="res-focus-box ${boxHeightCls} overflow-y-auto paper-scroll p-1.5 rounded-lg bg-[#FCFBF7] border border-[#E5E0D5] flex flex-wrap content-start items-start gap-1 cursor-text">
             ${tags.map((t, tIdx) => `
@@ -502,7 +501,7 @@ function renderResearchFieldListHtml(note, fields, data, areaTokens) {
         <div style="flex: ${f.pct || 1} 1 0%;${f.minH ? ` min-height: ${f.minH}px;` : ' min-height: 0;'}" class="grid grid-cols-1 sm:grid-cols-2 gap-2 overflow-hidden">
           ${(f.items || []).map(sub => `
             <div class="flex flex-col min-h-0 min-w-0 overflow-hidden">
-              <label class="block text-[11px] font-bold mb-1 shrink-0" style="${labelStyle}">${esc(sub.label)}</label>
+              <label class="block text-[11px] font-bold text-[#6B6760] mb-1 shrink-0">${esc(sub.label)}</label>
               <textarea id="res-field-${esc(sub.key)}"
                 oninput="updateResearchField('${escJs(noteId)}', '${escJs(sub.key)}', this.value)"
                 placeholder="${esc(sub.placeholder || '')}"
@@ -516,7 +515,7 @@ function renderResearchFieldListHtml(note, fields, data, areaTokens) {
     if (f.type === 'vstack_textareas') {
       return `
         <div style="flex: ${f.pct || 1} 1 0%;${f.minH ? ` min-height: ${f.minH}px;` : ' min-height: 0;'}" class="flex flex-col overflow-hidden">
-          <label class="block text-[11px] font-bold mb-1 shrink-0" style="${labelStyle}">${esc(f.label)}</label>
+          <label class="block text-[11px] font-bold text-[#6B6760] mb-1 shrink-0">${esc(f.label)}</label>
           <div class="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
             ${(f.items || []).map(sub => `
               <textarea id="res-field-${esc(sub.key)}"
@@ -532,7 +531,7 @@ function renderResearchFieldListHtml(note, fields, data, areaTokens) {
     if (f.type === 'textarea') {
       return `
         <div style="flex: ${f.pct || 1} 1 0%;${f.minH ? ` min-height: ${f.minH}px;` : ' min-height: 0;'}" class="flex flex-col overflow-hidden">
-          <label class="block text-[11px] font-bold mb-1 shrink-0" style="${labelStyle}">${esc(f.label)}</label>
+          <label class="block text-[11px] font-bold text-[#6B6760] mb-1 shrink-0">${esc(f.label)}</label>
           <textarea id="res-field-${esc(f.key)}"
             oninput="updateResearchField('${escJs(noteId)}', '${escJs(f.key)}', this.value)"
             placeholder="${esc(f.placeholder || '')}"
@@ -598,7 +597,7 @@ function renderResearch() {
   // COL 1 (13%): 연구 영역 목록 (영역당 1개 고정 템플릿 · 드래그 순서 변경)
   // =========================================================================
   const col1 = `
-    <section class="w-full lg:w-[13%] lg:h-full p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
+    <section class="w-full md:w-[34%] lg:w-[13%] h-[220px] md:h-[250px] lg:h-full shrink-0 p-2.5 sm:p-3 border-b md:border-r lg:border-b-0 border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1 shrink-0">
         <h2 class="text-sm font-bold text-[#1E2D5A] truncate">연구 영역</h2>
         <button type="button" onclick="toggleResearchAreaAddForm()"
@@ -648,7 +647,7 @@ function renderResearch() {
       </div>
 
       <!-- Reorderable Area List -->
-      <div data-scroll-key="research-areas-list" class="flex-1 min-h-[120px] lg:min-h-0 overflow-y-auto paper-scroll space-y-1 pr-0.5">
+      <div data-scroll-key="research-areas-list" class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1 pr-0.5">
         ${areas.length === 0
           ? `<div class="p-3 text-center text-[10.5px] text-[#99948B] bg-white/70 border border-dashed border-[#E5E0D5] rounded-lg leading-relaxed">상단 '+ 추가'로<br/>연구 영역을<br/>만들어보세요</div>`
           : areas.map(a => {
@@ -695,7 +694,7 @@ function renderResearch() {
   const archiveTitle = activeArea ? activeArea.name : (isUnassigned ? '미배정 연구' : '전체 연구');
 
   const col2 = `
-    <section class="w-full lg:w-[23%] lg:h-full p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
+    <section class="w-full md:w-[66%] lg:w-[23%] h-[260px] md:h-[250px] lg:h-full shrink-0 p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1.5 shrink-0">
         <div class="flex items-center gap-1.5 min-w-0">
           <h2 class="text-sm font-bold text-[#1E2D5A] truncate">${esc(archiveTitle)}</h2>
@@ -751,7 +750,7 @@ function renderResearch() {
       </form>
 
       <!-- 1-Column Single-Line Compact List: 제목 + 연구 영역 배지 -->
-      <div data-scroll-key="research-notes-list" class="flex-1 min-h-[200px] lg:min-h-0 overflow-y-auto paper-scroll space-y-1 pr-0.5">
+      <div data-scroll-key="research-notes-list" class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1 pr-0.5">
         ${filteredNotes.length === 0
           ? `<div class="p-6 text-center text-xs text-[#99948B] bg-white border border-[#E5E0D5] rounded-xl">${q ? '검색 조건에 맞는 연구 노트가 없습니다.' : '등록된 연구 노트가 없습니다.'}</div>`
           : filteredNotes.map(n => {
@@ -789,12 +788,7 @@ function renderResearch() {
   // =========================================================================
   let col3Inner = '';
   if (!selectedNote) {
-    col3Inner = `
-      <div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex flex-col items-center justify-center text-center gap-1">
-        <div class="text-sm font-bold text-[#1E2D5A]">선택된 연구 노트가 없습니다</div>
-        <div class="text-xs text-[#8C867C]">가운데 아카이브에서 노트를 선택하거나 새 노트를 추가하세요.</div>
-      </div>
-    `;
+    col3Inner = `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl"></div>`;
   } else {
     const noteAreaObj = getResearchNoteAreaObj(selectedNote, areaByName);
     const noteTpl = getEffectiveResearchTemplate(selectedNote, areaByName);
@@ -804,7 +798,7 @@ function renderResearch() {
     const noteTokens = computeColorTokens(getResearchAreaColor(noteAreaObj));
 
     col3Inner = `
-      <div style="--res-accent:${noteTokens.base};" class="flex-1 min-h-[520px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 sm:p-3.5 flex flex-col gap-2.5 overflow-hidden">
+      <div style="--res-accent:${noteTokens.base};" class="flex-1 min-h-[560px] md:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 sm:p-3.5 flex flex-col gap-2.5 overflow-hidden">
         <!-- Compact Header Meta Bar: Area Selector + Fixed Template Badge + Date -->
         <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#EFECE4] shrink-0">
           <div class="flex items-center gap-1.5 min-w-0">
@@ -836,11 +830,11 @@ function renderResearch() {
         </div>
 
         <!-- 2-COLUMN RESEARCH WORKSPACE (Left 45% : Right 55%) -->
-        <div class="flex-1 min-h-0 flex flex-col lg:flex-row gap-3 overflow-y-auto lg:overflow-hidden paper-scroll">
+        <div class="flex-1 min-h-0 flex flex-col md:flex-row gap-3 overflow-y-auto md:overflow-hidden paper-scroll">
           <!-- LEFT COLUMN (45%) -->
-          <div data-scroll-key="research-left-col" class="w-full lg:w-[45%] flex flex-col gap-2 min-h-[340px] lg:min-h-0 lg:overflow-y-auto paper-scroll lg:pr-2.5 lg:border-r border-[#EFECE4]">
+          <div data-scroll-key="research-left-col" class="w-full md:w-[45%] flex flex-col gap-2 min-h-[360px] md:min-h-0 md:overflow-y-auto paper-scroll md:pr-2.5 md:border-r border-[#EFECE4]">
             <div class="shrink-0 space-y-1">
-              <label class="block text-[11px] font-bold" style="color:${noteTokens.text};">${esc(schema.titleLabel)}</label>
+              <label class="block text-[11px] font-bold text-[#6B6760]">${esc(schema.titleLabel)}</label>
               <input id="res-detail-title" type="text" value="${esc(selectedNote.title)}"
                 oninput="updateSelectedResearchNoteMeta('${escJs(selectedNote.id)}', 'title', this.value, false)"
                 onchange="updateSelectedResearchNoteMeta('${escJs(selectedNote.id)}', 'title', this.value, true)"
@@ -853,7 +847,7 @@ function renderResearch() {
           </div>
 
           <!-- RIGHT COLUMN (55%) -->
-          <div class="w-full lg:w-[55%] flex flex-col gap-2 min-h-[340px] lg:min-h-0 lg:overflow-hidden">
+          <div class="w-full md:w-[55%] flex flex-col gap-2 min-h-[440px] md:min-h-0 md:overflow-hidden">
             ${renderResearchFieldListHtml(selectedNote, schema.rightFields, data, noteTokens)}
           </div>
         </div>
@@ -873,13 +867,13 @@ function renderResearch() {
   }
 
   const col3 = `
-    <section class="w-full lg:w-[64%] lg:h-full p-2.5 sm:p-3 flex flex-col lg:overflow-hidden min-w-0">
+    <section class="w-full lg:w-[64%] min-h-[640px] md:h-[calc(100%-250px)] md:min-h-[560px] lg:h-full lg:min-h-0 shrink-0 p-2.5 sm:p-3 flex flex-col md:overflow-hidden min-w-0">
       ${col3Inner}
     </section>
   `;
 
   return `
-    <div data-scroll-key="research-root" class="flex-1 flex flex-col lg:flex-row min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
+    <div data-scroll-key="research-root" class="flex-1 flex flex-col md:flex-row md:flex-wrap lg:flex-nowrap content-start lg:content-stretch min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
       ${col1}${col2}${col3}
     </div>
   `;

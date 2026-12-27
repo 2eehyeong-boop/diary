@@ -108,7 +108,7 @@ function renderLesson() {
   // COL 1 (20%): 학사 · 근무(최근 10건 고정 칸 무스크롤) + 관련 링크 + 수업 자유메모
   const fixedAcademicSlots = Array.from({ length: 10 }, (_, idx) => academicEvents[idx] || null);
   const col1 = `
-    <section class="w-full lg:w-[20%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2.5 lg:overflow-hidden min-w-0">
+    <section class="w-full md:w-[34%] lg:w-[20%] md:h-[54%] md:min-h-[460px] lg:h-full lg:min-h-0 shrink-0 p-3 sm:p-3.5 border-b md:border-r lg:border-b-0 border-[#E5E0D5] flex flex-col gap-2.5 md:overflow-hidden min-w-0">
       <!-- 1) 학사 · 근무 (가장 가까운 10건 고정 칸, 빈 칸도 높이 유지, 스크롤 없음) -->
       <div class="bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col gap-1 overflow-hidden shrink-0">
         <h3 class="text-xs font-bold text-[#1E2D5A] mb-0.5 shrink-0">학사 · 근무</h3>
@@ -164,7 +164,7 @@ function renderLesson() {
 
   // COL 2 (40%, Full Height): 시간표 (6글자 과목명 여백 확보 + 11교시 세로 스크롤 없이 꽉 차게 배치)
   const col2 = `
-    <section class="w-full lg:w-[40%] lg:h-full p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
+    <section class="w-full md:w-[66%] lg:w-[40%] md:h-[54%] md:min-h-[460px] lg:h-full lg:min-h-0 shrink-0 p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 md:overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1.5 shrink-0">
         <h2 class="text-base font-bold text-[#1E2D5A]">시간표</h2>
         <div class="flex items-center gap-1">
@@ -272,17 +272,18 @@ function renderLesson() {
   let col3Inner = '';
   if (state.lessonRightMode === 'empty') {
     col3Inner = `
-      <div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex flex-col items-center justify-center text-center gap-3">
-        <div class="space-y-1">
-          <div class="text-sm font-bold text-[#1E2D5A]">선택된 수업이 없습니다</div>
-          <div class="text-xs text-[#8C867C]">시간표에서 수업을 클릭하거나 아래에서 과목을 선택하세요.</div>
+      <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <h2 class="text-base font-bold text-[#1E2D5A] shrink-0">전체 진도표</h2>
+          <select onchange="if (this.value) selectCurriculumSubject(this.value)"
+            class="text-xs font-bold bg-white border border-[#E5E0D5] rounded-lg px-2 py-0.5 text-[#1E2D5A] focus:outline-none cursor-pointer">
+            <option value="" selected disabled>과목 선택</option>
+            ${subjects.map(subj => `<option value="${esc(subj)}">${esc(subj)}</option>`).join('')}
+          </select>
         </div>
-        <select onchange="if (this.value) selectCurriculumSubject(this.value)"
-          class="text-xs font-bold bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-3 py-1.5 text-[#1E2D5A] focus:outline-none focus:border-[#1E2D5A] cursor-pointer">
-          <option value="" selected disabled>과목 선택해 진도표 열기...</option>
-          ${subjects.map(subj => `<option value="${esc(subj)}">${esc(subj)}</option>`).join('')}
-        </select>
+        <span class="text-[11px] font-medium text-[#8C867C] shrink-0">${esc(syncMeta.academicYear)}</span>
       </div>
+      <div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl"></div>
     `;
   } else if (state.lessonRightMode === 'freePeriod') {
     col3Inner = `
@@ -314,7 +315,7 @@ function renderLesson() {
   } else {
     col3Inner = `
       <!-- 상단 50%: 전체 진도표 -->
-      <div class="lg:h-[50%] min-h-[240px] lg:min-h-0 flex flex-col gap-2 overflow-hidden">
+      <div class="md:h-[50%] min-h-[220px] md:min-h-0 flex flex-col gap-2 overflow-hidden">
         <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-2 shrink-0">
           <div class="flex items-center gap-2 min-w-0">
             <h2 class="text-base font-bold text-[#1E2D5A] shrink-0">전체 진도표</h2>
@@ -381,7 +382,7 @@ function renderLesson() {
       </div>
 
       <!-- 하단 50%: 좌/우 반분할 차시별 성찰 노트 -->
-      <div class="lg:h-[50%] min-h-[240px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 flex flex-col gap-2 overflow-hidden">
+      <div class="md:h-[50%] min-h-[220px] md:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 flex flex-col gap-2 overflow-hidden">
         <div class="flex items-center justify-between gap-2 shrink-0">
           <div class="flex items-center gap-2 min-w-0">
             <span class="text-xs font-bold text-[#1E2D5A] shrink-0">${esc(activeSubj)} · ${activeSession}차시 성찰</span>
@@ -416,13 +417,13 @@ function renderLesson() {
   }
 
   const col3 = `
-    <section class="w-full lg:w-[40%] lg:h-full p-3 sm:p-3.5 flex flex-col gap-2.5 lg:overflow-hidden min-w-0">
+    <section class="w-full lg:w-[40%] min-h-[460px] md:h-[46%] md:min-h-[440px] lg:h-full lg:min-h-0 shrink-0 p-3 sm:p-3.5 flex flex-col gap-2.5 md:overflow-hidden min-w-0">
       ${col3Inner}
     </section>
   `;
 
   return `
-    <div data-scroll-key="lesson-root" class="flex-1 flex flex-col lg:flex-row min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
+    <div data-scroll-key="lesson-root" class="flex-1 flex flex-col md:flex-row md:flex-wrap lg:flex-nowrap content-start lg:content-stretch min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
       ${col1}${col2}${col3}
     </div>
   `;

@@ -180,3 +180,15 @@ input[type="color"].diary-color-input::-webkit-color-swatch {
   border: none;
   border-radius: 4px;
 }
+
+/* Lifestyle Archive Grid: keep 3-col desktop card size (~112px+) even when column widens in responsive mode */
+.life-archive-grid {
+  display: grid;
+  gap: 0.375rem;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+}
+@media (min-width: 1024px) {
+  .life-archive-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
