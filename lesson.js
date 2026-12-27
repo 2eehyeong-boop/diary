@@ -135,20 +135,7 @@ function renderLesson() {
           <button type="button" onclick="openLinkModal('lesson', null)" class="text-[10.5px] font-semibold text-[#1E2D5A] hover:underline cursor-pointer">+ 추가</button>
         </div>
         <div data-scroll-key="lesson-links" class="grid grid-cols-2 gap-1.5 max-h-[118px] overflow-y-auto paper-scroll pr-0.5">
-          ${links.map(lnk => `
-            <button type="button"
-              onpointerdown="handleLinkPointerDown(event, 'lesson', '${escJs(lnk.id)}')"
-              onpointerup="handleLinkPointerEnd()"
-              onpointerleave="handleLinkPointerEnd()"
-              onpointercancel="handleLinkPointerEnd()"
-              onclick="handleLinkClick(event, 'lesson', '${escJs(lnk.id)}')"
-              oncontextmenu="event.preventDefault(); openLinkModal('lesson', '${escJs(lnk.id)}')"
-              title="${esc(lnk.name + (lnk.url ? ' (' + lnk.url + ')' : '') + ' — 클릭: 이동 / 꾹 누르기(우클릭): 편집')}"
-              class="link-box-btn px-2 py-1.5 rounded-lg border border-[#E5E0D5] bg-[#FCFBF7] hover:bg-[#EEF3FA] hover:border-[#1E2D5A]/45 text-[11px] font-semibold text-[#1E2D5A] transition-colors cursor-pointer flex items-center justify-between gap-1 min-w-0">
-              <span class="truncate">${esc(lnk.name)}</span>
-              <span class="text-[9.5px] text-[#8C867C] shrink-0">↗</span>
-            </button>
-          `).join('')}
+          ${links.map(lnk => renderLinkHubItemBtn('lesson', lnk)).join('')}
         </div>
       </div>
 

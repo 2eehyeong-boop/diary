@@ -1909,10 +1909,76 @@ function renderAll(options = {}) {
 }
 
 // =========================================================================
-// 6. SHARED MODALS — UNIFIED LINK BOXES (수업 & 업무 공용)
+// 6. SHARED MODALS — UNIFIED LINK / MEMO / PHOTO HUB (수업 & 업무 공용)
 // =========================================================================
+let linkModalDraft = null; // { scope, linkId, type, name, url, memo, photos, uploading }
+
 function getLinkListKey(scope) {
   return scope === 'work' ? 'workLinks' : 'lessonLinks';
+}
+
+function getLinkItemType(lnk) {
+  const t = String(lnk?.type || '').trim();
+  if (t === 'memo' || t === 'photo') return t;
+  return 'link';
+}
+
+function getLinkItemPhotos(lnk) {
+  if (!lnk) return [];
+  const raw = Array.isArray(lnk.photos) ? lnk.photos : [];
+  const clean = [];
+  const seen = new Set();
+  raw.forEach(item => {
+    const url = typeof item === 'string' ? item.trim() : String(item?.url || '').trim();
+    if (!url || seen.has(url)) return;
+    seen.add(url);
+    const resolvedUrl = (item && typeof item === 'object' && item.resolvedUrl)
+      ? String(item.resolvedUrl).trim()
+      : url;
+    clean.push({ url, resolvedUrl: resolvedUrl || url });
+  });
+  if (clean.length === 0 && typeof lnk.photoUrl === 'string' && lnk.photoUrl.trim()) {
+    const u = lnk.photoUrl.trim();
+    clean.push({ url: u, resolvedUrl: String(lnk.resolvedPhotoUrl || u).trim() || u });
+  }
+  return clean;
+}
+
+function renderLinkHubItemBtn(scope, lnk) {
+  const type = getLinkItemType(lnk);
+  const photos = type === 'photo' ? getLinkItemPhotos(lnk) : [];
+  let iconHtml = '';
+  let tooltip = '';
+
+  if (type === 'memo') {
+    iconHtml = `<svg class="w-3 h-3 text-[#8C867C] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>`;
+    tooltip = `${lnk.name} [메모] — 클릭: 메모 열기 / 꾹 누르기(우클릭): 편집`;
+  } else if (type === 'photo') {
+    iconHtml = `<svg class="w-3 h-3 text-[#8C867C] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>`;
+    tooltip = `${lnk.name} [사진${photos.length > 0 ? ' ' + photos.length + '장' : ''}] — 클릭: 사진 보기 / 꾹 누르기(우클릭): 편집`;
+  } else {
+    iconHtml = `<span class="${scope === 'work' ? 'text-[9px]' : 'text-[9.5px]'} text-[#8C867C] shrink-0">↗</span>`;
+    tooltip = `${lnk.name}${lnk.url ? ' (' + lnk.url + ')' : ''} — 클릭: 이동 / 꾹 누르기(우클릭): 편집`;
+  }
+
+  const sizeCls = scope === 'work'
+    ? 'w-full px-2 py-1 text-[10.5px]'
+    : 'px-2 py-1.5 text-[11px]';
+
+  return `
+    <button type="button"
+      onpointerdown="handleLinkPointerDown(event, '${scope}', '${escJs(lnk.id)}')"
+      onpointerup="handleLinkPointerEnd()"
+      onpointerleave="handleLinkPointerEnd()"
+      onpointercancel="handleLinkPointerEnd()"
+      onclick="handleLinkClick(event, '${scope}', '${escJs(lnk.id)}')"
+      oncontextmenu="event.preventDefault(); openLinkModal('${scope}', '${escJs(lnk.id)}')"
+      title="${esc(tooltip)}"
+      class="link-box-btn ${sizeCls} rounded-lg border border-[#E5E0D5] bg-[#FCFBF7] hover:bg-[#EEF3FA] hover:border-[#1E2D5A]/45 font-semibold text-[#1E2D5A] transition-colors cursor-pointer flex items-center justify-between gap-1 min-w-0">
+      <span class="truncate">${esc(lnk.name)}</span>
+      ${iconHtml}
+    </button>
+  `;
 }
 
 function handleLinkPointerDown(e, scope, linkId) {
@@ -1941,6 +2007,22 @@ function handleLinkClick(e, scope, linkId) {
   const listKey = getLinkListKey(scope);
   const lnk = (state[listKey] || []).find(x => x.id === linkId);
   if (!lnk) return;
+
+  const type = getLinkItemType(lnk);
+  if (type === 'memo') {
+    openLinkMemoModal(scope, linkId);
+    return;
+  }
+  if (type === 'photo') {
+    const photos = getLinkItemPhotos(lnk);
+    if (photos.length === 0) {
+      openLinkModal(scope, linkId);
+      return;
+    }
+    openLinkPhotoLightbox(scope, linkId, 0);
+    return;
+  }
+
   if (!lnk.url || !lnk.url.trim()) {
     openLinkModal(scope, linkId);
     return;
@@ -1950,72 +2032,481 @@ function handleLinkClick(e, scope, linkId) {
   window.open(targetUrl, '_blank', 'noopener,noreferrer');
 }
 
-function openLinkModal(scope, linkId) {
+function openLinkMemoModal(scope, linkId) {
   const listKey = getLinkListKey(scope);
-  const existing = linkId ? (state[listKey] || []).find(x => x.id === linkId) : null;
+  const lnk = (state[listKey] || []).find(x => x.id === linkId);
+  if (!lnk) return;
+  linkModalDraft = null;
+
   const scopeLabel = scope === 'work' ? '행정 링크' : '관련 링크';
-  document.getElementById('modal-subtitle').textContent = '짧게 클릭: 바로 이동 · 꾹 누르기/우클릭: 편집';
-  document.getElementById('modal-title').textContent = existing ? `${scopeLabel} 수정` : `새 ${scopeLabel} 추가`;
+  document.getElementById('modal-subtitle').textContent = `${scopeLabel} · 메모 (바로 편집·저장 가능 · 꾹 누르기/우클릭: 이름·유형 편집)`;
+  document.getElementById('modal-title').textContent = lnk.name || '메모';
 
   document.getElementById('modal-body').innerHTML = `
-    <form id="shared-link-form" onsubmit="saveLinkModal(event, '${scope}', '${existing ? escJs(existing.id) : ''}')" class="space-y-3">
-      <div>
-        <label class="block text-[11px] font-bold text-[#6B6760] mb-1">링크 이름</label>
-        <input id="lnk-modal-name" type="text" required value="${esc(existing?.name || '')}"
-          placeholder="${scope === 'work' ? '예: 업무 드라이브, 기안서 양식, 부서 매뉴얼' : '예: 나이스(NEIS), 구글 드라이브, 수업 자료실'}"
-          class="w-full text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#1E2D5A]" />
+    <textarea id="lnk-view-memo" rows="12"
+      placeholder="자주 참고할 내용, 코드, 절차, 연락처 등을 자유롭게 기록하세요..."
+      class="w-full min-h-[260px] resize-y text-xs leading-relaxed bg-white border border-[#E5E0D5] rounded-lg p-3 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A] paper-scroll">${esc(lnk.memo || '')}</textarea>
+  `;
+
+  document.getElementById('modal-footer').innerHTML = `
+    <div class="flex items-center gap-1.5">
+      <button type="button" onclick="copyLinkMemoPopup()" class="px-2.5 py-1.5 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#F2EFE8] text-xs font-semibold text-[#4E4A43] cursor-pointer">복사</button>
+      <button type="button" onclick="openLinkModal('${scope}', '${escJs(lnk.id)}')" class="px-2.5 py-1.5 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#F2EFE8] text-xs font-semibold text-[#1E2D5A] cursor-pointer">편집</button>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button type="button" onclick="closeModal()" class="px-3 py-1.5 rounded-lg text-xs text-[#6B6760] hover:bg-[#EAE6DC] cursor-pointer">닫기</button>
+      <button type="button" onclick="saveLinkMemoPopup('${scope}', '${escJs(lnk.id)}')" class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] hover:bg-[#152144] text-white text-xs font-semibold cursor-pointer">저장</button>
+    </div>
+  `;
+
+  showModal();
+  setTimeout(() => document.getElementById('lnk-view-memo')?.focus(), 40);
+}
+
+function copyLinkMemoPopup() {
+  const el = document.getElementById('lnk-view-memo');
+  const txt = el ? el.value : '';
+  if (!txt) {
+    showToast('복사할 내용이 없습니다');
+    return;
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt)
+      .then(() => showToast('메모가 복사되었습니다'))
+      .catch(() => showToast('클립보드 복사에 실패했습니다', true));
+  } else if (el) {
+    el.select();
+    document.execCommand('copy');
+    showToast('메모가 복사되었습니다');
+  }
+}
+
+function saveLinkMemoPopup(scope, linkId) {
+  const listKey = getLinkListKey(scope);
+  const target = (state[listKey] || []).find(x => x.id === linkId);
+  const el = document.getElementById('lnk-view-memo');
+  if (!target || !el) return;
+
+  const nextMemo = el.value;
+  if ((target.memo || '') === nextMemo) {
+    closeModal();
+    return;
+  }
+  const prevLinks = deepClone(state[listKey]);
+  target.memo = nextMemo;
+  const nextLinks = deepClone(state[listKey]);
+
+  closeModal();
+  saveState('메모가 저장되었습니다');
+  syncAuxStateDebounced();
+  renderAll();
+
+  pushUndoEntry({
+    label: `메모 [${target.name}] 수정`,
+    undo: () => {
+      state[listKey] = deepClone(prevLinks);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+    redo: () => {
+      state[listKey] = deepClone(nextLinks);
+      saveState();
+      syncAuxStateDebounced();
+      renderAll();
+    },
+  });
+}
+
+function openLinkPhotoLightbox(scope, linkId, startIdx = 0) {
+  const listKey = getLinkListKey(scope);
+  const lnk = (state[listKey] || []).find(x => x.id === linkId);
+  if (!lnk) return;
+  const photos = getLinkItemPhotos(lnk);
+  if (photos.length === 0) {
+    openLinkModal(scope, linkId);
+    return;
+  }
+  linkModalDraft = null;
+
+  const scopeLabel = scope === 'work' ? '행정 링크' : '관련 링크';
+  let curIdx = Math.max(0, Math.min(startIdx, photos.length - 1));
+
+  const renderLightbox = () => {
+    const item = photos[curIdx];
+    const src = item.resolvedUrl || item.url;
+    document.getElementById('modal-subtitle').textContent = `${scopeLabel} · 사진 ${curIdx + 1} / ${photos.length}`;
+    document.getElementById('modal-title').textContent = lnk.name || '첨부 사진';
+    document.getElementById('modal-body').innerHTML = `
+      <div class="relative flex items-center justify-center bg-[#F2EFE8] rounded-xl overflow-hidden min-h-[280px] max-h-[60vh]">
+        <img src="${esc(src)}" alt="${esc(lnk.name)}" class="max-h-[60vh] max-w-full object-contain" />
+        ${photos.length > 1 ? `
+          <button type="button" onclick="window._lnkLbStep(-1)" class="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white text-base font-bold flex items-center justify-center cursor-pointer">‹</button>
+          <button type="button" onclick="window._lnkLbStep(1)" class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white text-base font-bold flex items-center justify-center cursor-pointer">›</button>
+        ` : ''}
       </div>
+      ${photos.length > 1 ? `
+        <div class="flex items-center gap-1.5 overflow-x-auto paper-scroll pt-1">
+          ${photos.map((p, i) => `
+            <button type="button" onclick="window._lnkLbJump(${i})"
+              class="w-12 h-12 rounded-lg overflow-hidden border shrink-0 cursor-pointer transition-all ${i === curIdx ? 'border-[#1E2D5A] ring-2 ring-[#1E2D5A]/50' : 'border-[#E5E0D5] opacity-70 hover:opacity-100'}">
+              <img src="${esc(p.resolvedUrl || p.url)}" class="w-full h-full object-cover" />
+            </button>
+          `).join('')}
+        </div>
+      ` : ''}
+    `;
+    document.getElementById('modal-footer').innerHTML = `
+      <div class="flex items-center gap-1.5">
+        ${!item.url.startsWith('data:') ? `<a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#F2EFE8] text-[11px] font-semibold text-[#1E2D5A]">원본 열기 ↗</a>` : ''}
+        <button type="button" onclick="openLinkModal('${scope}', '${escJs(lnk.id)}')" class="px-2.5 py-1 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#F2EFE8] text-[11px] font-semibold text-[#4E4A43] cursor-pointer">편집</button>
+      </div>
+      <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">닫기</button>
+    `;
+  };
+
+  window._lnkLbStep = (delta) => {
+    curIdx = (curIdx + delta + photos.length) % photos.length;
+    renderLightbox();
+  };
+  window._lnkLbJump = (i) => {
+    curIdx = i;
+    renderLightbox();
+  };
+
+  renderLightbox();
+  showModal();
+}
+
+function captureLinkModalInputs() {
+  if (!linkModalDraft) return;
+  const nameEl = document.getElementById('lnk-modal-name');
+  if (nameEl) linkModalDraft.name = nameEl.value;
+  const urlEl = document.getElementById('lnk-modal-url');
+  if (urlEl) linkModalDraft.url = urlEl.value;
+  const memoEl = document.getElementById('lnk-modal-memo');
+  if (memoEl) linkModalDraft.memo = memoEl.value;
+}
+
+function switchLinkModalType(nextType) {
+  if (!linkModalDraft) return;
+  captureLinkModalInputs();
+  linkModalDraft.type = (nextType === 'memo' || nextType === 'photo') ? nextType : 'link';
+  renderLinkModalBody();
+}
+
+function renderLinkModalBody() {
+  if (!linkModalDraft) return;
+  const { scope, linkId, type, name, url, memo, photos, uploading } = linkModalDraft;
+  const scopeLabel = scope === 'work' ? '행정 링크' : '관련 링크';
+  const typeMeta = [
+    { id: 'link', label: '링크' },
+    { id: 'memo', label: '메모' },
+    { id: 'photo', label: '사진' },
+  ];
+
+  document.getElementById('modal-subtitle').textContent = '링크 · 메모 · 사진 중 하나를 선택하세요 (클릭: 열기 / 꾹 누르기·우클릭: 편집)';
+  document.getElementById('modal-title').textContent = linkId ? `${scopeLabel} 수정` : `새 ${scopeLabel} 추가`;
+
+  let typeFieldsHtml = '';
+  if (type === 'link') {
+    typeFieldsHtml = `
       <div>
         <label class="block text-[11px] font-bold text-[#6B6760] mb-1">이동할 URL</label>
-        <input id="lnk-modal-url" type="text" required value="${esc(existing?.url || '')}"
+        <input id="lnk-modal-url" type="text" required value="${esc(url)}"
           placeholder="https://..."
           class="w-full text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#1E2D5A]" />
       </div>
+    `;
+  } else if (type === 'memo') {
+    typeFieldsHtml = `
+      <div>
+        <label class="block text-[11px] font-bold text-[#6B6760] mb-1">메모 내용 (클릭 시 팝업으로 열립니다)</label>
+        <textarea id="lnk-modal-memo" rows="8"
+          placeholder="자주 확인하는 학교 코드, 비밀번호, 업무 절차, 수업 안내 문구 등을 적어두세요..."
+          class="w-full min-h-[180px] resize-y text-xs leading-relaxed bg-white border border-[#E5E0D5] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A] paper-scroll">${esc(memo)}</textarea>
+      </div>
+    `;
+  } else {
+    typeFieldsHtml = `
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <label class="text-[11px] font-bold text-[#6B6760]">첨부 사진 (${photos.length}장 · 클릭 시 팝업으로 표시)</label>
+          <span class="text-[10px] text-[#99948B]">드래그 · Ctrl+V 지원</span>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <input id="lnk-photo-file-input" type="file" accept="image/*" multiple class="hidden"
+            onchange="handleLinkModalPhotoFileChange(event)" />
+          <button type="button" onclick="triggerLinkModalPhotoPicker()"
+            class="px-2.5 py-1.5 rounded-lg border border-[#1E2D5A]/30 bg-[#EEF3FA] hover:bg-[#DCE6F5] text-[11px] font-bold text-[#1E2D5A] shrink-0 cursor-pointer transition-colors">
+            + 사진 첨부
+          </button>
+          <input id="lnk-modal-photo-url" type="text" value=""
+            onkeydown="if (event.key === 'Enter') { event.preventDefault(); addLinkModalPhotoUrl(); }"
+            placeholder="사진 URL 붙여넣고 Enter..."
+            class="flex-1 min-w-0 text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1E2D5A]" />
+          <button type="button" onclick="addLinkModalPhotoUrl()"
+            class="px-2.5 py-1.5 rounded-lg border border-[#E5E0D5] bg-[#F6F4EE] hover:bg-[#EAE6DC] text-[11px] font-bold text-[#1E2D5A] shrink-0 cursor-pointer">추가</button>
+        </div>
+
+        <div ondragover="handleLinkModalPhotoDragOver(event)"
+          ondragleave="handleLinkModalPhotoDragLeave(event)"
+          ondrop="handleLinkModalPhotoDrop(event)"
+          class="relative min-h-[120px] rounded-xl border border-dashed border-[#D8D3C8] bg-[#FAF9F5] p-2 transition-all">
+          ${photos.length === 0 ? `
+            <button type="button" onclick="triggerLinkModalPhotoPicker()"
+              class="w-full h-[108px] flex flex-col items-center justify-center text-center text-[#99948B] hover:text-[#1E2D5A] cursor-pointer gap-1">
+              <span class="text-xl opacity-75">📷</span>
+              <span class="text-[11px] font-semibold">시간표·배치도·안내문 등 사진을 첨부하세요</span>
+              <span class="text-[9.5px] opacity-80">클릭 · 파일 드래그 · Ctrl+V 붙여넣기</span>
+            </button>
+          ` : `
+            <div class="grid grid-cols-3 gap-2">
+              ${photos.map((p, idx) => `
+                <div class="aspect-square rounded-lg overflow-hidden border border-[#E5E0D5] bg-white relative group">
+                  <img src="${esc(p.resolvedUrl || p.url)}" alt="첨부 ${idx + 1}" class="w-full h-full object-cover" />
+                  <span class="absolute top-1 left-1 px-1.5 py-[1px] rounded bg-black/60 text-white text-[9px] font-bold">${idx + 1}</span>
+                  <button type="button" onclick="removeLinkModalPhotoAt(${idx})" title="사진 제거"
+                    class="absolute top-1 right-1 px-1.5 py-[1px] rounded bg-[#A8322B]/85 hover:bg-[#A8322B] text-white text-[9.5px] font-bold cursor-pointer">✕</button>
+                </div>
+              `).join('')}
+            </div>
+          `}
+          ${uploading ? `
+            <div class="absolute inset-0 z-10 rounded-xl bg-[#1E2D5A]/55 backdrop-blur-[1px] flex flex-col items-center justify-center gap-1.5 text-white">
+              <svg class="w-5 h-5 spin-sync" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span class="text-[10.5px] font-bold">드라이브 업로드 중...</span>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  document.getElementById('modal-body').innerHTML = `
+    <form id="shared-link-form" onsubmit="saveLinkModal(event, '${scope}', '${linkId ? escJs(linkId) : ''}')" class="space-y-3">
+      <div>
+        <label class="block text-[11px] font-bold text-[#6B6760] mb-1.5">유형 선택</label>
+        <div class="grid grid-cols-3 gap-1.5">
+          ${typeMeta.map(tm => `
+            <button type="button" onclick="switchLinkModalType('${tm.id}')"
+              class="py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${type === tm.id ? 'bg-[#1E2D5A] text-white border-[#1E2D5A]' : 'bg-white text-[#4E4A43] border-[#E5E0D5] hover:bg-[#F6F4EE]'}">
+              ${tm.label}
+            </button>
+          `).join('')}
+        </div>
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-[#6B6760] mb-1">표시 이름</label>
+        <input id="lnk-modal-name" type="text" required value="${esc(name)}"
+          placeholder="${type === 'memo' ? '예: 학교 기본정보, 교실 와이파이, 기안 양식 메모' : type === 'photo' ? '예: 좌석 배치도, 학사일정표, 교내 배치도' : (scope === 'work' ? '예: 업무 드라이브, 기안서 양식, 부서 매뉴얼' : '예: 나이스(NEIS), 구글 드라이브, 수업 자료실')}"
+          class="w-full text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#1E2D5A]" />
+      </div>
+      ${typeFieldsHtml}
     </form>
   `;
 
   document.getElementById('modal-footer').innerHTML = `
     <div>
-      ${existing ? `<button type="button" onclick="deleteLinkModal('${scope}', '${escJs(existing.id)}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#C85A53] hover:bg-[#FCEAE8] cursor-pointer">삭제</button>` : ''}
+      ${linkId ? `<button type="button" onclick="deleteLinkModal('${scope}', '${escJs(linkId)}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#C85A53] hover:bg-[#FCEAE8] cursor-pointer">삭제</button>` : ''}
     </div>
     <div class="flex items-center gap-1.5">
       <button type="button" onclick="closeModal()" class="px-3 py-1.5 rounded-lg text-xs text-[#6B6760] hover:bg-[#EAE6DC] cursor-pointer">취소</button>
-      <button type="button" onclick="document.getElementById('shared-link-form')?.requestSubmit()" class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">저장</button>
+      <button type="button" onclick="document.getElementById('shared-link-form')?.requestSubmit()" ${uploading ? 'disabled' : ''}
+        class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer disabled:opacity-50">저장</button>
     </div>
   `;
+}
 
+function openLinkModal(scope, linkId) {
+  const listKey = getLinkListKey(scope);
+  const existing = linkId ? (state[listKey] || []).find(x => x.id === linkId) : null;
+  linkModalDraft = {
+    scope,
+    linkId: existing ? existing.id : '',
+    type: existing ? getLinkItemType(existing) : 'link',
+    name: existing?.name || '',
+    url: existing?.url || '',
+    memo: existing?.memo || '',
+    photos: existing ? deepClone(getLinkItemPhotos(existing)) : [],
+    uploading: false,
+  };
+  renderLinkModalBody();
   showModal();
   setTimeout(() => document.getElementById('lnk-modal-name')?.focus(), 40);
 }
 
+function triggerLinkModalPhotoPicker() {
+  const inp = document.getElementById('lnk-photo-file-input');
+  if (inp) {
+    inp.value = '';
+    inp.click();
+  }
+}
+
+function handleLinkModalPhotoFileChange(e) {
+  const files = Array.from(e.target?.files || []).filter(f => String(f.type || '').startsWith('image/'));
+  if (files.length === 0) return;
+  attachLinkModalPhotoFiles(files);
+}
+
+function handleLinkModalPhotoDragOver(e) {
+  if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  e.currentTarget.classList.add('ring-2', 'ring-[#1E2D5A]', 'bg-[#EEF3FA]');
+}
+
+function handleLinkModalPhotoDragLeave(e) {
+  e.currentTarget.classList.remove('ring-2', 'ring-[#1E2D5A]', 'bg-[#EEF3FA]');
+}
+
+function handleLinkModalPhotoDrop(e) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('ring-2', 'ring-[#1E2D5A]', 'bg-[#EEF3FA]');
+  const files = Array.from(e.dataTransfer?.files || []).filter(f => String(f.type || '').startsWith('image/'));
+  if (files.length === 0) {
+    showToast('이미지 파일(JPG, PNG, WEBP 등)만 첨부할 수 있습니다', true);
+    return;
+  }
+  attachLinkModalPhotoFiles(files);
+}
+
+async function attachLinkModalPhotoFiles(files) {
+  if (!linkModalDraft || !Array.isArray(files) || files.length === 0) return;
+  if (linkModalDraft.uploading) {
+    showToast('이전 사진을 업로드하는 중입니다. 잠시만 기다려 주세요.');
+    return;
+  }
+  captureLinkModalInputs();
+  const isLive = isLiveMode();
+
+  try {
+    linkModalDraft.uploading = true;
+    renderLinkModalBody();
+
+    for (let i = 0; i < files.length; i++) {
+      const compressed = await compressImageFileToJpeg(files[i], isLive ? 1440 : 840, isLive ? 0.84 : 0.72);
+      if (!isLive) {
+        linkModalDraft.photos.push({ url: compressed.dataUrl, resolvedUrl: compressed.dataUrl });
+      } else {
+        const res = await callGasApi('uploadAuxPhoto', {
+          fileName: compressed.fileName,
+          mimeType: compressed.mimeType,
+          base64: compressed.base64,
+          noteTitle: linkModalDraft.name || '링크사진',
+          noteDate: TODAY_STR,
+        });
+        const uploadedUrl = String(res?.photoUrl || res?.url || '').trim();
+        if (!uploadedUrl) throw new Error('드라이브에서 사진 URL을 받지 못했습니다.');
+        linkModalDraft.photos.push({ url: uploadedUrl, resolvedUrl: uploadedUrl });
+      }
+    }
+
+    if (linkModalDraft) {
+      linkModalDraft.uploading = false;
+      renderLinkModalBody();
+      showToast(`사진 ${files.length}장이 첨부되었습니다 (저장을 눌러 확정하세요)`);
+    }
+  } catch (err) {
+    console.error('링크 사진 업로드 실패:', err);
+    if (linkModalDraft) {
+      linkModalDraft.uploading = false;
+      renderLinkModalBody();
+    }
+    showToast('사진 첨부 실패: ' + String(err?.message || err), true);
+  }
+}
+
+function addLinkModalPhotoUrl() {
+  if (!linkModalDraft) return;
+  captureLinkModalInputs();
+  const inp = document.getElementById('lnk-modal-photo-url');
+  const rawUrl = (inp?.value || '').trim();
+  if (!rawUrl) return;
+  if (linkModalDraft.photos.some(p => p.url === rawUrl)) {
+    showToast('이미 추가된 사진 URL입니다');
+    if (inp) inp.value = '';
+    return;
+  }
+  linkModalDraft.photos.push({ url: rawUrl, resolvedUrl: rawUrl });
+  renderLinkModalBody();
+}
+
+function removeLinkModalPhotoAt(idx) {
+  if (!linkModalDraft) return;
+  captureLinkModalInputs();
+  if (idx < 0 || idx >= linkModalDraft.photos.length) return;
+  linkModalDraft.photos.splice(idx, 1);
+  renderLinkModalBody();
+}
+
 function saveLinkModal(e, scope, linkId) {
   e.preventDefault();
-  const name = (document.getElementById('lnk-modal-name')?.value || '').trim();
-  const url = (document.getElementById('lnk-modal-url')?.value || '').trim();
-  if (!name || !url) return;
+  if (!linkModalDraft) return;
+  captureLinkModalInputs();
+
+  const type = linkModalDraft.type || 'link';
+  const name = String(linkModalDraft.name || '').trim();
+  if (!name) return;
+
+  let url = '';
+  let memo = '';
+  let photos = [];
+
+  if (type === 'link') {
+    url = String(linkModalDraft.url || '').trim();
+    if (!url) {
+      showToast('이동할 URL을 입력해 주세요', true);
+      return;
+    }
+  } else if (type === 'memo') {
+    memo = String(linkModalDraft.memo || '');
+  } else if (type === 'photo') {
+    const typedUrl = (document.getElementById('lnk-modal-photo-url')?.value || '').trim();
+    photos = deepClone(linkModalDraft.photos || []);
+    if (typedUrl && !photos.some(p => p.url === typedUrl)) {
+      photos.push({ url: typedUrl, resolvedUrl: typedUrl });
+    }
+    if (photos.length === 0) {
+      showToast('사진을 1장 이상 첨부하거나 URL을 입력해 주세요', true);
+      return;
+    }
+  }
 
   const listKey = getLinkListKey(scope);
   if (!Array.isArray(state[listKey])) state[listKey] = [];
   const prevLinks = deepClone(state[listKey]);
 
+  const itemData = {
+    id: linkId || ((scope === 'work' ? 'wlnk-' : 'lnk-') + Date.now()),
+    type,
+    name,
+    url,
+    memo,
+    photos,
+  };
+
   if (linkId) {
-    const target = state[listKey].find(x => x.id === linkId);
-    if (target) {
-      target.name = name;
-      target.url = url;
-    }
+    const idx = state[listKey].findIndex(x => x.id === linkId);
+    if (idx !== -1) state[listKey][idx] = itemData;
+    else state[listKey].push(itemData);
   } else {
-    state[listKey].push({ id: (scope === 'work' ? 'wlnk-' : 'lnk-') + Date.now(), name, url });
+    state[listKey].push(itemData);
   }
   const nextLinks = deepClone(state[listKey]);
+  const typeLabel = type === 'memo' ? '메모' : type === 'photo' ? '사진' : '링크';
 
   closeModal();
-  saveState('링크가 저장되었습니다');
+  saveState(`${typeLabel} [${name}] 저장되었습니다`);
   syncAuxStateDebounced();
   renderAll();
 
   pushUndoEntry({
-    label: linkId ? `링크 [${name}] 수정` : `링크 [${name}] 추가`,
+    label: linkId ? `${typeLabel} [${name}] 수정` : `${typeLabel} [${name}] 추가`,
     undo: () => {
       state[listKey] = deepClone(prevLinks);
       saveState();
@@ -2044,7 +2535,7 @@ function deleteLinkModal(scope, linkId) {
   renderAll();
 
   const entryId = pushUndoEntry({
-    label: `링크 [${target?.name || ''}] 삭제`,
+    label: `항목 [${target?.name || ''}] 삭제`,
     undo: () => {
       state[listKey] = deepClone(prevLinks);
       saveState();
@@ -2058,8 +2549,24 @@ function deleteLinkModal(scope, linkId) {
       renderAll();
     },
   });
-  showToast('링크가 삭제되었습니다', { actionLabel: '실행 취소', onAction: () => undoByEntryId(entryId) });
+  showToast('항목이 삭제되었습니다', { actionLabel: '실행 취소', onAction: () => undoByEntryId(entryId) });
 }
+
+// Ctrl+V clipboard image paste support while Link Photo Modal is open
+document.addEventListener('paste', (e) => {
+  const backdrop = document.getElementById('modal-backdrop');
+  if (!backdrop || backdrop.classList.contains('hidden')) return;
+  if (!linkModalDraft || linkModalDraft.type !== 'photo') return;
+  const items = Array.from(e.clipboardData?.items || []);
+  const imgFiles = items
+    .filter(it => String(it.type || '').startsWith('image/'))
+    .map(it => it.getAsFile())
+    .filter(Boolean);
+  if (imgFiles.length === 0) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  attachLinkModalPhotoFiles(imgFiles);
+});
 
 // =========================================================================
 // 7. UNIFIED CATEGORY MANAGER MODAL (Free HEX Color + Drive JSON Sync)
@@ -2468,6 +2975,7 @@ function showModal() {
 }
 
 function closeModal() {
+  linkModalDraft = null;
   const m = document.getElementById('modal-backdrop');
   if (!m) return;
   m.classList.add('hidden');

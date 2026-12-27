@@ -261,20 +261,7 @@ function renderWork() {
             <button type="button" onclick="openLinkModal('work', null)" class="text-[10px] font-semibold text-[#1E2D5A] hover:underline cursor-pointer">+ 추가</button>
           </div>
           <div data-scroll-key="work-links" class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1 pr-0.5">
-            ${workLinks.map(lnk => `
-              <button type="button"
-                onpointerdown="handleLinkPointerDown(event, 'work', '${escJs(lnk.id)}')"
-                onpointerup="handleLinkPointerEnd()"
-                onpointerleave="handleLinkPointerEnd()"
-                onpointercancel="handleLinkPointerEnd()"
-                onclick="handleLinkClick(event, 'work', '${escJs(lnk.id)}')"
-                oncontextmenu="event.preventDefault(); openLinkModal('work', '${escJs(lnk.id)}')"
-                title="${esc(lnk.name + (lnk.url ? ' (' + lnk.url + ')' : '') + ' — 클릭: 이동 / 꾹 누르기(우클릭): 편집')}"
-                class="link-box-btn w-full px-2 py-1 rounded-lg border border-[#E5E0D5] bg-[#FCFBF7] hover:bg-[#EEF3FA] hover:border-[#1E2D5A]/45 text-[10.5px] font-semibold text-[#1E2D5A] transition-colors cursor-pointer flex items-center justify-between gap-1 min-w-0">
-                <span class="truncate">${esc(lnk.name)}</span>
-                <span class="text-[9px] text-[#8C867C] shrink-0">↗</span>
-              </button>
-            `).join('')}
+            ${workLinks.map(lnk => renderLinkHubItemBtn('work', lnk)).join('')}
           </div>
         </div>
       </div>
