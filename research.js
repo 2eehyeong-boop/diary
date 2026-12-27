@@ -68,6 +68,7 @@ const RATING_RESEARCH_KEYS = new Set(['별점']);
 // Transient UI state
 let researchAreaAddOpen = false;
 let researchNewAreaTemplate = '수업설계';
+let researchNewAreaColor = '#2E8B7E';
 let researchQuickAddTemplate = '수업설계';
 let draggedResearchAreaId = null;
 let researchAreaDropPos = 'before';
@@ -277,6 +278,31 @@ function getEffectiveResearchTemplate(note, areaByName) {
   return safeNormalizeResearchTemplate(note?.template);
 }
 
+function getResearchAreaColor(areaObj, tplFallback) {
+  const fallback = safeNormalizeResearchTemplate(tplFallback) === '도서' ? '#D97736' : '#2E8B7E';
+  const raw = areaObj?.color;
+  if (raw && (isHexColor(raw) || Object.prototype.hasOwnProperty.call(NAMED_COLOR_HEX, raw))) return raw;
+  return fallback;
+}
+
+function getResearchNoteFields(note, tpl) {
+  if (note && note.fields && typeof note.fields === 'object' && !Array.isArray(note.fields)) {
+    return { ...note.fields };
+  }
+  return parseResearchNoteData(tpl, note?.body || '');
+}
+
+function applyResearchNoteFields(note, tpl, data) {
+  const clean = {};
+  Object.entries(data || {}).forEach(([k, v]) => {
+    const valStr = String(v ?? '');
+    if (valStr !== '') clean[k] = valStr;
+  });
+  note.template = tpl;
+  note.fields = clean;
+  note.body = serializeResearchNoteData(tpl, clean);
+}
+
 function renderResearchRatingStars(noteId, ratingKey, score) {
   const cur = parseInt(score, 10) || 0;
   return `
@@ -424,7 +450,7 @@ function renderResearch() {
       if (!aObj || aObj.id !== activeArea.id) return false;
     }
     if (q) {
-      const hay = `${n.title || ''} ${n.area || ''} ${n.body || ''}`.toLowerCase();
+      const fieldsHay = (n.fields && typeof n.fields === 'object') ? Object.values(n.fields).join(' ') : ''; const hay = `${n.title || ''} ${n.area || ''} ${fieldsHay} ${n.body || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -465,9 +491,17 @@ function renderResearch() {
               </button>
             `).join('')}
           </div>
-          <div class="flex justify-end gap-1 pt-0.5">
-            <button type="button" onclick="toggleResearchAreaAddForm()" class="px-1.5 py-0.5 rounded text-[10px] text-[#6B6760] hover:bg-[#F2EFE8] cursor-pointer">취소</button>
-            <button type="submit" class="px-2 py-0.5 rounded bg-[#1D544C] text-white text-[10px] font-semibold cursor-pointer">추가</button>
+          <div class="flex items-center justify-between gap-1 pt-0.5">
+            <label class="inline-flex items-center gap-1 text-[10px] font-semibold text-[#5E5A53] cursor-pointer">
+              <input id="ra-quick-color" type="color" value="${getColorDotHex(researchNewAreaColor)}"
+                oninput="researchNewAreaColor = normalizeHexColor(this.value)"
+                class="diary-color-input w-5 h-5" />
+              <span>색상</span>
+            </label>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="toggleResearchAreaAddForm()" class="px-1.5 py-0.5 rounded text-[10px] text-[#6B6760] hover:bg-[#F2EFE8] cursor-pointer">취소</button>
+              <button type="submit" class="px-2 py-0.5 rounded bg-[#1D544C] text-white text-[10px] font-semibold cursor-pointer">추가</button>
+            </div>
           </div>
         </form>
       ` : ''}
@@ -492,6 +526,7 @@ function renderResearch() {
             const isSel = activeArea && activeArea.id === a.id;
             const cnt = areaCountMap[a.id] || 0;
             const tplMeta = getResearchTemplateMeta(a.template);
+            const areaDotHex = getColorDotHex(getResearchAreaColor(a, a.template));
             return `
               <div draggable="true"
                 ondragstart="handleResearchAreaDragStart(event, '${escJs(a.id)}')"
@@ -504,7 +539,7 @@ function renderResearch() {
                 class="ra-drag-item group px-2 py-1.5 rounded-lg border cursor-grab active:cursor-grabbing transition-all flex items-center justify-between gap-1 min-w-0 ${isSel ? 'res-area-active shadow-xs' : 'bg-white border-[#E5E0D5] text-[#2C2B28] hover:bg-[#FAF9F5]'}">
                 <div class="flex items-center gap-1 min-w-0 flex-1">
                   <span class="text-[9.5px] text-[#C0BAB0] group-hover:text-[#6B6760] select-none shrink-0 leading-none">⋮⋮</span>
-                  <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${tplMeta.dotColor}"></span>
+                  <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${areaDotHex}"></span>
                   <span class="text-[11px] truncate ${isSel ? 'font-bold' : 'font-medium'}">${esc(a.name)}</span>
                 </div>
                 <div class="flex items-center gap-0.5 shrink-0">
@@ -601,7 +636,9 @@ function renderResearch() {
           : filteredNotes.map(n => {
             const isSel = selectedNote && selectedNote.id === n.id;
             const tpl = getEffectiveResearchTemplate(n, areaByName);
-            const tplMeta = getResearchTemplateMeta(tpl);
+            const aObj = getResearchNoteAreaObj(n, areaByName);
+            const areaCol = getResearchAreaColor(aObj, tpl);
+            const areaBadge = getColorBadgeAttrs(areaCol);
             const areaLabel = String(n.area || '').trim();
 
             return `
@@ -609,11 +646,11 @@ function renderResearch() {
                 title="${esc(n.title + (areaLabel ? ' · ' + areaLabel : ' · 미배정'))}"
                 class="px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-1.5 min-w-0 ${isSel ? 'res-note-active shadow-xs' : 'bg-white border-[#E5E0D5] hover:bg-[#FAF9F5]'}">
                 <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                  <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color:${tplMeta.dotColor}"></span>
+                  <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color:${areaBadge.dotHex}"></span>
                   <span class="text-xs font-bold truncate ${isSel ? 'text-[#174942]' : 'text-[#2C2B28]'}">${esc(n.title)}</span>
                 </div>
                 ${areaLabel
-                  ? `<span class="px-1.5 py-[1px] rounded text-[9.5px] font-bold shrink-0 max-w-[44%] truncate ${tplMeta.badgeCls}">${esc(areaLabel)}</span>`
+                  ? `<span style="${areaBadge.style}" class="px-1.5 py-[1px] rounded text-[9.5px] font-bold shrink-0 max-w-[44%] truncate ${areaBadge.cls}">${esc(areaLabel)}</span>`
                   : `<span class="px-1.5 py-[1px] rounded text-[9.5px] font-semibold shrink-0 bg-[#F2EFEA] text-[#8C867C]">미배정</span>`
                 }
               </div>
@@ -640,7 +677,7 @@ function renderResearch() {
     const noteTpl = getEffectiveResearchTemplate(selectedNote, areaByName);
     const tplMeta = getResearchTemplateMeta(noteTpl);
     const schema = getResearchSchema(noteTpl);
-    const data = parseResearchNoteData(noteTpl, selectedNote.body);
+    const data = getResearchNoteFields(selectedNote, noteTpl);
 
     col3Inner = `
       <div class="flex-1 min-h-[520px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 sm:p-3.5 flex flex-col gap-2.5 overflow-hidden">
@@ -698,7 +735,7 @@ function renderResearch() {
 
         <!-- Footer Actions -->
         <div class="flex items-center justify-between gap-2 shrink-0 pt-1.5 border-t border-[#EFECE4]">
-          <span class="text-[10.5px] text-[#99948B]">입력 즉시 자동 저장 · 노션 [다이어리] 연구 DB 연동</span>
+          <span class="text-[10.5px] text-[#99948B]">입력 즉시 자동 저장 · 구글 드라이브(research.json) 연동</span>
           <div class="flex items-center gap-1.5">
             <button type="button" onclick="deleteSelectedResearchNote('${escJs(selectedNote.id)}')"
               class="px-3 py-1 rounded-lg text-[11px] font-semibold text-[#C85A53] hover:bg-[#FCEAE8] cursor-pointer">삭제</button>
@@ -736,16 +773,17 @@ function toggleResearchAreaAddForm() {
 
 function pickNewResearchAreaTemplate(tplId) {
   researchNewAreaTemplate = safeNormalizeResearchTemplate(tplId);
+  researchNewAreaColor = researchNewAreaTemplate === '도서' ? '#D97736' : '#2E8B7E';
   renderAll();
   requestAnimationFrame(() => document.getElementById('ra-quick-name')?.focus());
 }
 
-async function syncResearchAreasToNotion(extraPayload = {}) {
+async function syncResearchAreasToDrive(extraPayload = {}) {
   if (!isLiveMode()) return;
   const areas = safeNormalizeResearchAreas(state.researchAreas);
   try {
     const res = await callGasApi('syncResearchAreas', {
-      areas: areas.map(a => ({ id: a.id, name: a.name, template: a.template })),
+      areas: areas.map(a => ({ id: a.id, name: a.name, template: a.template, color: getResearchAreaColor(a, a.template) })),
       ...extraPayload,
     });
     if (res && Array.isArray(res.researchAreas)) {
@@ -757,16 +795,18 @@ async function syncResearchAreasToNotion(extraPayload = {}) {
         const srv = serverByName.get(localA.name);
         if (srv && !seen.has(srv.name)) {
           if (localA.id !== srv.id) oldToNewId.set(localA.id, srv.id);
-          updated.push({ id: srv.id, name: srv.name, template: localA.template });
+          updated.push({ id: srv.id, name: srv.name, template: localA.template, color: getResearchAreaColor(localA, localA.template) });
           seen.add(srv.name);
         }
       });
       res.researchAreas.forEach(srv => {
         if (!seen.has(srv.name)) {
+          const _t = safeNormalizeResearchTemplate(srv.template || inferResearchTemplateFromAreaName(srv.name));
           updated.push({
             id: srv.id,
             name: srv.name,
-            template: safeNormalizeResearchTemplate(srv.template || inferResearchTemplateFromAreaName(srv.name)),
+            template: _t,
+            color: getResearchAreaColor(srv, _t),
           });
           seen.add(srv.name);
         }
@@ -780,8 +820,8 @@ async function syncResearchAreasToNotion(extraPayload = {}) {
       renderAll();
     }
   } catch (err) {
-    console.error('노션 연구 영역 동기화 실패:', err);
-    showToast('노션 연구 영역 동기화 실패: ' + err.message, true);
+    console.error('드라이브 연구 영역 저장 실패:', err);
+    showToast('드라이브 연구 영역 저장 실패: ' + err.message, true);
   }
 }
 
@@ -800,7 +840,7 @@ function submitQuickResearchArea(e) {
   const prevAreas = deepClone(state.researchAreas);
   const prevSelId = state.selectedResearchAreaId;
   const tpl = safeNormalizeResearchTemplate(researchNewAreaTemplate);
-  const newArea = { id: 'ra-' + Date.now(), name, template: tpl };
+  const colInp = document.getElementById('ra-quick-color'); const colVal = colInp ? normalizeHexColor(colInp.value) : researchNewAreaColor; const newArea = { id: 'ra-' + Date.now(), name, template: tpl, color: colVal };
   state.researchAreas.unshift(newArea);
   state.selectedResearchAreaId = newArea.id;
   researchAreaAddOpen = false;
@@ -809,7 +849,7 @@ function submitQuickResearchArea(e) {
   saveState(`연구 영역 [${name}] (${tpl}) 추가됨`);
   syncAuxStateDebounced();
   renderAll();
-  syncResearchAreasToNotion();
+  syncResearchAreasToDrive();
 
   pushUndoEntry({
     label: `연구 영역 [${name}] 추가`,
@@ -819,7 +859,7 @@ function submitQuickResearchArea(e) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
-      syncResearchAreasToNotion({ deletedName: name });
+      syncResearchAreasToDrive({ deletedName: name });
     },
     redo: () => {
       state.researchAreas = deepClone(nextAreas);
@@ -827,7 +867,7 @@ function submitQuickResearchArea(e) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
-      syncResearchAreasToNotion();
+      syncResearchAreasToDrive();
     },
   });
 }
@@ -883,6 +923,32 @@ function openResearchAreaEditModal(areaId) {
           `).join('')}
         </div>
       </div>
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="text-[11px] font-bold text-[#6B6760]">영역 색상</label>
+          <label class="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-[#1D544C] cursor-pointer">
+            <input id="ra-edit-color-hex" type="color" value="${getColorDotHex(getResearchAreaColor(area, area.template))}"
+              oninput="pickEditResearchAreaColor(this.value)"
+              class="diary-color-input w-6 h-6" />
+            <span id="ra-edit-color-label">${esc(getColorDotHex(getResearchAreaColor(area, area.template)))}</span>
+          </label>
+        </div>
+        <input id="ra-edit-color" type="hidden" value="${esc(getResearchAreaColor(area, area.template))}" />
+        <div class="grid grid-cols-5 gap-1.5">
+          ${COLOR_PRESETS.map(c => {
+            const b = getColorBadgeAttrs(c.id);
+            const curCol = getResearchAreaColor(area, area.template);
+            const isSel = String(curCol).toUpperCase() === String(c.id).toUpperCase();
+            return `
+              <button type="button" data-ra-color="${c.id}" onclick="pickEditResearchAreaColor('${c.id}')"
+                style="${b.style}"
+                class="ra-edit-color-btn px-2 py-1 rounded-lg text-[10.5px] font-bold text-center cursor-pointer transition-all ${b.cls} ${isSel ? 'ring-2 ring-[#1D544C]' : 'hover:opacity-85'}">
+                ${c.label}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
     </form>
   `;
 
@@ -911,10 +977,26 @@ function pickEditResearchAreaTemplate(tplId) {
   });
 }
 
+function pickEditResearchAreaColor(colorVal) {
+  const clean = isHexColor(colorVal) ? normalizeHexColor(colorVal) : colorVal;
+  const hidden = document.getElementById('ra-edit-color');
+  if (hidden) hidden.value = clean;
+  const hexInp = document.getElementById('ra-edit-color-hex');
+  if (hexInp) hexInp.value = getColorDotHex(clean);
+  const lbl = document.getElementById('ra-edit-color-label');
+  if (lbl) lbl.textContent = getColorDotHex(clean);
+  document.querySelectorAll('.ra-edit-color-btn').forEach(btn => {
+    const isSel = String(btn.getAttribute('data-ra-color') || '').toUpperCase() === String(clean || '').toUpperCase();
+    btn.classList.toggle('ring-2', isSel);
+    btn.classList.toggle('ring-[#1D544C]', isSel);
+  });
+}
+
 function saveResearchAreaEditModal(e, areaId) {
   e.preventDefault();
   const nextName = (document.getElementById('ra-edit-name')?.value || '').trim();
   const nextTpl = safeNormalizeResearchTemplate(document.getElementById('ra-edit-tpl')?.value);
+  const nextColor = document.getElementById('ra-edit-color')?.value || (nextTpl === '도서' ? '#D97736' : '#2E8B7E');
   if (!nextName) return;
 
   const areas = safeNormalizeResearchAreas(state.researchAreas);
@@ -927,7 +1009,8 @@ function saveResearchAreaEditModal(e, areaId) {
 
   const prevName = target.name;
   const prevTpl = target.template;
-  if (prevName === nextName && prevTpl === nextTpl) {
+  const prevColor = getResearchAreaColor(target, prevTpl);
+  if (prevName === nextName && prevTpl === nextTpl && prevColor === nextColor) {
     closeModal();
     return;
   }
@@ -935,6 +1018,7 @@ function saveResearchAreaEditModal(e, areaId) {
   const prevAreas = deepClone(areas);
   target.name = nextName;
   target.template = nextTpl;
+  target.color = nextColor;
   state.researchAreas = areas;
 
   const affectedNotes = [];
@@ -951,7 +1035,7 @@ function saveResearchAreaEditModal(e, areaId) {
   saveState('연구 영역이 수정되었습니다');
   syncAuxStateDebounced();
   renderAll();
-  syncResearchAreasToNotion({
+  syncResearchAreasToDrive({
     renamed: prevName !== nextName ? { from: prevName, to: nextName } : null,
     templateChanged: prevTpl !== nextTpl ? { area: nextName, template: nextTpl } : null,
   });
@@ -969,7 +1053,7 @@ function saveResearchAreaEditModal(e, areaId) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
-      syncResearchAreasToNotion({
+      syncResearchAreasToDrive({
         renamed: prevName !== nextName ? { from: nextName, to: prevName } : null,
         templateChanged: prevTpl !== nextTpl ? { area: prevName, template: prevTpl } : null,
       });
@@ -985,7 +1069,7 @@ function saveResearchAreaEditModal(e, areaId) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
-      syncResearchAreasToNotion({
+      syncResearchAreasToDrive({
         renamed: prevName !== nextName ? { from: prevName, to: nextName } : null,
         templateChanged: prevTpl !== nextTpl ? { area: nextName, template: nextTpl } : null,
       });
@@ -1012,7 +1096,7 @@ function deleteResearchArea(areaId) {
   saveState();
   syncAuxStateDebounced();
   renderAll();
-  syncResearchAreasToNotion({ deletedName: target.name });
+  syncResearchAreasToDrive({ deletedName: target.name });
 
   const entryId = pushUndoEntry({
     label: `연구 영역 [${target.name}] 삭제`,
@@ -1026,7 +1110,7 @@ function deleteResearchArea(areaId) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
-      await syncResearchAreasToNotion();
+      await syncResearchAreasToDrive();
       if (isLiveMode()) {
         for (const n of state.researchNotes) {
           if (affSet.has(n.id)) await pushResearchNoteUpdate(n);
@@ -1043,7 +1127,7 @@ function deleteResearchArea(areaId) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
-      syncResearchAreasToNotion({ deletedName: target.name });
+      syncResearchAreasToDrive({ deletedName: target.name });
     },
   });
 
@@ -1185,15 +1269,18 @@ async function pushResearchNoteUpdate(note) {
   await callGasApi('updateResearchNote', note);
 }
 
-function pushResearchNoteBodyUndo(note, label, prevTpl, prevBody, coalesceKey = null) {
+function pushResearchNoteBodyUndo(note, label, prevTpl, prevBody, coalesceKey = null, prevFields = null) {
   const nextTpl = note.template;
   const nextBody = note.body;
+  const nextFields = note.fields ? deepClone(note.fields) : null;
+  const savedPrevFields = prevFields ? deepClone(prevFields) : null;
   pushUndoEntry({
     label,
     coalesceKey,
     undo: () => {
       note.template = prevTpl;
       note.body = prevBody;
+      note.fields = savedPrevFields ? deepClone(savedPrevFields) : null;
       saveState();
       renderAll();
       scheduleDebouncedSync(`research::${note.id}`, () => pushResearchNoteUpdate(note), 400);
@@ -1201,6 +1288,7 @@ function pushResearchNoteBodyUndo(note, label, prevTpl, prevBody, coalesceKey = 
     redo: () => {
       note.template = nextTpl;
       note.body = nextBody;
+      note.fields = nextFields ? deepClone(nextFields) : null;
       saveState();
       renderAll();
       scheduleDebouncedSync(`research::${note.id}`, () => pushResearchNoteUpdate(note), 400);
@@ -1257,7 +1345,7 @@ async function addQuickResearchNote(e) {
         }
       }
     } catch (err) {
-      showToast('노션 연구 노트 등록 실패: ' + err.message, true);
+      showToast('드라이브 연구 노트 등록 실패: ' + err.message, true);
     }
   }
 }
@@ -1350,13 +1438,12 @@ function updateResearchField(id, fieldKey, val) {
   const tpl = getEffectiveResearchTemplate(note, areaByName);
   const prevTpl = note.template;
   const prevBody = note.body || '';
-  const data = parseResearchNoteData(tpl, note.body);
-  data[fieldKey] = val;
-  note.template = tpl;
-  note.body = serializeResearchNoteData(tpl, data);
+  const prevFields = getResearchNoteFields(note, tpl);
+  const data = { ...prevFields, [fieldKey]: val };
+  applyResearchNoteFields(note, tpl, data);
   saveState();
   scheduleDebouncedSync(`research::${id}`, () => pushResearchNoteUpdate(note), 1100);
-  pushResearchNoteBodyUndo(note, `연구 [${note.title}] ${fieldKey} 수정`, prevTpl, prevBody, `res-field::${id}::${fieldKey}`);
+  pushResearchNoteBodyUndo(note, `연구 [${note.title}] ${fieldKey} 수정`, prevTpl, prevBody, `res-field::${id}::${fieldKey}`, prevFields);
 }
 
 function setResearchFieldRating(id, ratingKey, score) {
@@ -1366,15 +1453,15 @@ function setResearchFieldRating(id, ratingKey, score) {
   const tpl = getEffectiveResearchTemplate(note, areaByName);
   const prevTpl = note.template;
   const prevBody = note.body || '';
-  const data = parseResearchNoteData(tpl, note.body);
+  const prevFields = getResearchNoteFields(note, tpl);
+  const data = { ...prevFields };
   const cur = parseInt(data[ratingKey], 10) || 0;
   data[ratingKey] = cur === score ? '' : String(score);
-  note.template = tpl;
-  note.body = serializeResearchNoteData(tpl, data);
+  applyResearchNoteFields(note, tpl, data);
   saveState();
   renderAll();
   scheduleDebouncedSync(`research::${id}`, () => pushResearchNoteUpdate(note), 600);
-  pushResearchNoteBodyUndo(note, `연구 [${note.title}] ${ratingKey} 변경`, prevTpl, prevBody);
+  pushResearchNoteBodyUndo(note, `연구 [${note.title}] ${ratingKey} 변경`, prevTpl, prevBody, null, prevFields);
 }
 
 function handleResearchHashtagKey(e, id, fieldKey) {
@@ -1389,19 +1476,19 @@ function handleResearchHashtagKey(e, id, fieldKey) {
   const tpl = getEffectiveResearchTemplate(note, areaByName);
   const prevTpl = note.template;
   const prevBody = note.body || '';
-  const data = parseResearchNoteData(tpl, note.body);
+  const prevFields = getResearchNoteFields(note, tpl);
+  const data = { ...prevFields };
   const tags = parseResearchHashtags(data[fieldKey]);
   incoming.forEach(clean => {
     if (clean && !tags.includes(clean)) tags.push(clean);
   });
   data[fieldKey] = formatResearchHashtags(tags);
-  note.template = tpl;
-  note.body = serializeResearchNoteData(tpl, data);
+  applyResearchNoteFields(note, tpl, data);
   saveState();
   renderAll();
   requestAnimationFrame(() => document.getElementById('res-hash-input')?.focus());
   scheduleDebouncedSync(`research::${id}`, () => pushResearchNoteUpdate(note), 700);
-  pushResearchNoteBodyUndo(note, `연구 [${note.title}] 키워드 추가`, prevTpl, prevBody);
+  pushResearchNoteBodyUndo(note, `연구 [${note.title}] 키워드 추가`, prevTpl, prevBody, null, prevFields);
 }
 
 function removeResearchHashtag(id, fieldKey, tagIdx) {
@@ -1411,16 +1498,16 @@ function removeResearchHashtag(id, fieldKey, tagIdx) {
   const tpl = getEffectiveResearchTemplate(note, areaByName);
   const prevTpl = note.template;
   const prevBody = note.body || '';
-  const data = parseResearchNoteData(tpl, note.body);
+  const prevFields = getResearchNoteFields(note, tpl);
+  const data = { ...prevFields };
   const tags = parseResearchHashtags(data[fieldKey]);
   tags.splice(tagIdx, 1);
   data[fieldKey] = formatResearchHashtags(tags);
-  note.template = tpl;
-  note.body = serializeResearchNoteData(tpl, data);
+  applyResearchNoteFields(note, tpl, data);
   saveState();
   renderAll();
   scheduleDebouncedSync(`research::${id}`, () => pushResearchNoteUpdate(note), 700);
-  pushResearchNoteBodyUndo(note, `연구 [${note.title}] 키워드 삭제`, prevTpl, prevBody);
+  pushResearchNoteBodyUndo(note, `연구 [${note.title}] 키워드 삭제`, prevTpl, prevBody, null, prevFields);
 }
 
 async function saveToastResearchNoteDetail(id) {
@@ -1429,7 +1516,7 @@ async function saveToastResearchNoteDetail(id) {
   const areaByName = new Map(safeNormalizeResearchAreas(state.researchAreas).map(a => [a.name, a]));
   const tpl = getEffectiveResearchTemplate(note, areaByName);
   const schema = getResearchSchema(tpl);
-  const data = parseResearchNoteData(tpl, note.body);
+  const data = getResearchNoteFields(note, tpl);
 
   const syncFields = (fields) => {
     (fields || []).forEach(f => {
@@ -1459,8 +1546,7 @@ async function saveToastResearchNoteDetail(id) {
 
   const tEl = document.getElementById('res-detail-title');
   if (tEl && tEl.value.trim()) note.title = tEl.value.trim();
-  note.template = tpl;
-  note.body = serializeResearchNoteData(tpl, data);
+  applyResearchNoteFields(note, tpl, data);
 
   saveState('연구 노트가 저장되었습니다');
   renderAll();
@@ -1470,7 +1556,7 @@ async function saveToastResearchNoteDetail(id) {
       if (debounceTimers[`research::${id}`]) clearTimeout(debounceTimers[`research::${id}`]);
       await pushResearchNoteUpdate(note);
     } catch (err) {
-      showToast('노션 연구 노트 저장 실패: ' + err.message, true);
+      showToast('드라이브 연구 노트 저장 실패: ' + err.message, true);
     }
   }
 }

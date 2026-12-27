@@ -206,7 +206,7 @@ function setLifeNoteProjectMapping(note, projectId) {
   }
 }
 
-async function syncLifeProjectsToNotion(extraPayload = {}) {
+async function syncLifeProjectsToDrive(extraPayload = {}) {
   if (!isLiveMode()) return;
   const projects = safeNormalizeLifeProjects(state.lifeProjects);
   try {
@@ -215,7 +215,7 @@ async function syncLifeProjectsToNotion(extraPayload = {}) {
       ...extraPayload,
     });
     if (res && Array.isArray(res.lifeProjects)) {
-      // Preserve local order while updating real Notion option IDs
+      // Preserve local order while syncing server project IDs
       const serverByName = new Map(res.lifeProjects.map(p => [p.name, p]));
       const oldToNewId = new Map();
       const updated = [];
@@ -250,8 +250,8 @@ async function syncLifeProjectsToNotion(extraPayload = {}) {
       renderAll();
     }
   } catch (err) {
-    console.error('노션 일상 프로젝트 동기화 실패:', err);
-    showToast('노션 프로젝트 속성 동기화 실패: ' + err.message, true);
+    console.error('드라이브 일상 프로젝트 동기화 실패:', err);
+    showToast('드라이브 프로젝트 동기화 실패: ' + err.message, true);
   }
 }
 
@@ -285,18 +285,100 @@ function formatRatingText(score) {
   return `${'★'.repeat(n)}${'☆'.repeat(5 - n)} (${n}점)`;
 }
 
+// Transient multi-photo active index per note
+const lifePhotoActiveIdxMap = {};
+
+function getLifeNotePhotos(note) {
+  if (!note) return [];
+  if (Array.isArray(note.photos) && note.photos.length > 0) {
+    return note.photos
+      .map(item => {
+        if (typeof item === 'string') return { url: item.trim(), resolvedUrl: item.trim() };
+        const url = String(item?.url || '').trim();
+        const resolvedUrl = String(item?.resolvedUrl || url).trim();
+        return url ? { url, resolvedUrl: resolvedUrl || url } : null;
+      })
+      .filter(Boolean);
+  }
+  const single = String(note.photoUrl || '').trim();
+  if (single) {
+    return [{ url: single, resolvedUrl: String(note.resolvedPhotoUrl || single).trim() }];
+  }
+  return [];
+}
+
+function setLifeNotePhotos(note, photosList) {
+  if (!note) return;
+  const clean = [];
+  const seen = new Set();
+  (photosList || []).forEach(item => {
+    const url = typeof item === 'string' ? item.trim() : String(item?.url || '').trim();
+    if (!url || seen.has(url)) return;
+    seen.add(url);
+    const resolvedUrl = (item && typeof item === 'object' && item.resolvedUrl)
+      ? String(item.resolvedUrl).trim()
+      : url;
+    clean.push({ url, resolvedUrl: resolvedUrl || url });
+  });
+  note.photos = clean;
+  note.photoUrl = clean[0]?.url || '';
+  note.resolvedPhotoUrl = clean[0]?.resolvedUrl || clean[0]?.url || '';
+  if (note.id) {
+    const cur = lifePhotoActiveIdxMap[note.id] || 0;
+    lifePhotoActiveIdxMap[note.id] = clean.length === 0 ? 0 : Math.min(cur, clean.length - 1);
+  }
+}
+
+function getActiveLifePhotoIndex(note) {
+  const photos = getLifeNotePhotos(note);
+  if (photos.length === 0) return 0;
+  const raw = lifePhotoActiveIdxMap[note.id] || 0;
+  return Math.max(0, Math.min(raw, photos.length - 1));
+}
+
+function getLifeNoteFields(note, tag) {
+  if (note && note.fields && typeof note.fields === 'object' && !Array.isArray(note.fields)) {
+    return { ...note.fields };
+  }
+  return parseLifeNoteData(tag, note?.body || '');
+}
+
+function applyLifeNoteFields(note, tag, data) {
+  const clean = {};
+  Object.entries(data || {}).forEach(([k, v]) => {
+    const valStr = String(v ?? '');
+    if (valStr !== '') clean[k] = valStr;
+  });
+  note.tag = tag;
+  note.fields = clean;
+  note.body = serializeLifeNoteData(tag, clean);
+}
+
 function parseHashtagList(raw) {
   const s = String(raw || '').trim();
   if (!s) return [];
-  return s
-    .split(/\s+/)
-    .map(tok => tok.replace(/^#+/, '').trim())
-    .filter(Boolean);
+  if (s.includes('#')) {
+    return s.split('#').map(tok => tok.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  }
+  if (s.includes(',')) {
+    return s.split(',').map(tok => tok.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  }
+  return [s.replace(/\s+/g, ' ').trim()];
+}
+
+function extractInputLifeHashtags(rawInput) {
+  const s = String(rawInput || '').trim();
+  if (!s) return [];
+  if (s.includes('#')) {
+    return s.split('#').map(tok => tok.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  }
+  const single = s.replace(/\s+/g, ' ').trim();
+  return single ? [single] : [];
 }
 
 function formatHashtagList(tags) {
   return (tags || [])
-    .map(t => String(t || '').replace(/^#+/, '').trim())
+    .map(t => String(t || '').replace(/^#+/, '').replace(/#/g, '').replace(/\s+/g, ' ').trim())
     .filter(Boolean)
     .map(t => `#${t}`)
     .join(' ');
@@ -414,7 +496,7 @@ function serializeLifeNoteData(tag, data) {
 function getLifeCardSummaryChip(note) {
   const normTag = safeNormalizeLifeTag(note.tag);
   const schema = getLifeSchema(normTag);
-  const data = parseLifeNoteData(normTag, note.body);
+  const data = getLifeNoteFields(note, normTag);
   const key = schema.summaryKey;
   if (!key) return '';
   const val = String(data[key] || '').trim();
@@ -814,7 +896,7 @@ function renderLifestyle() {
   const quickTargetTag = (lifeQuickAddTagOverride && lifeCats.some(c => c.name === lifeQuickAddTagOverride))
     ? lifeQuickAddTagOverride
     : (lifeCats.some(c => c.name === '일상') ? '일상' : (lifeCats[0]?.name || '일상'));
-  const quickTargetBadgeCls = getCategoryBadgeClass(lifeCats, quickTargetTag);
+  const quickTargetBadge = getCategoryBadgeAttrs(lifeCats, quickTargetTag);
   const archiveHeading = activeProject
     ? activeProject.name
     : (isUnassignedProj ? '미배정 기록' : '전체 기록');
@@ -828,7 +910,7 @@ function renderLifestyle() {
             <option value="전체" ${state.lifeMonthFilter === '전체' ? 'selected' : ''}>전체 월</option>
             ${monthOptions.map(ym => `<option value="${ym}" ${state.lifeMonthFilter === ym ? 'selected' : ''}>${ym.replace('-', '.')}</option>`).join('')}
           </select>
-          <button type="button" onclick="openManageCategoriesModal('life')" title="템플릿 분류 색상 · 노션 동기화 설정"
+          <button type="button" onclick="openManageCategoriesModal('life')" title="일상 분류 · 자유 색상 설정"
             class="px-1.5 py-0.5 rounded-lg border border-[#E5E0D5] bg-[#F6F4EE] hover:bg-[#EAE6DC] text-[11px] font-semibold text-[#6B6760] hover:text-[#1E2D5A] cursor-pointer">⚙</button>
         </div>
       </div>
@@ -837,7 +919,8 @@ function renderLifestyle() {
       <form onsubmit="addQuickLifeNote(event)" class="bg-white border border-[#E5E0D5] rounded-xl p-1.5 flex items-center gap-1.5 shrink-0">
         <button type="button" onclick="cycleQuickLifeTag()"
           title="클릭하여 새 기록의 기본 템플릿 변경 (생성 후 우측 상단에서도 바로 변경 가능)"
-          class="text-[10.5px] font-bold px-2 py-1.5 rounded-lg shrink-0 cursor-pointer transition-opacity hover:opacity-85 ${quickTargetBadgeCls}">
+          style="${quickTargetBadge.style}"
+          class="text-[10.5px] font-bold px-2 py-1.5 rounded-lg shrink-0 cursor-pointer transition-opacity hover:opacity-85 ${quickTargetBadge.cls}">
           ${esc(quickTargetTag)}
         </button>
         <input id="ln-quick-title" type="text" placeholder="${activeProject ? `[${esc(activeProject.name)}] 새 기록...` : '새 기록 제목...'}" class="flex-1 min-w-0 text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 py-1.5 focus:outline-none focus:border-[#1E2D5A]" />
@@ -851,23 +934,27 @@ function renderLifestyle() {
           : `<div class="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
               ${filteredNotes.map(n => {
                 const isSelected = selectedNote && selectedNote.id === n.id;
-                const displayImg = (n.resolvedPhotoUrl || n.photoUrl || '').trim();
+                const notePhotos = getLifeNotePhotos(n);
+                const displayImg = notePhotos[0]?.resolvedUrl || notePhotos[0]?.url || '';
                 const hasPhoto = Boolean(displayImg);
                 const normTag = safeNormalizeLifeTag(n.tag);
-                const catBadgeCls = getCategoryBadgeClass(lifeCats, normTag);
+                const catBadge = getCategoryBadgeAttrs(lifeCats, normTag);
                 const subChip = !hasPhoto ? getLifeCardSummaryChip(n) : '';
                 const notePid = getLifeNoteProjectId(n);
                 const noteProjName = notePid ? (projectById.get(notePid)?.name || '') : '';
                 const dateShort = (n.date || '').slice(5);
-                const cardTitleTooltip = `${n.date ? n.date + ' · ' : ''}${noteProjName ? '[' + noteProjName + '] ' : ''}${n.title}`;
+                const cardTitleTooltip = `${n.date ? n.date + ' · ' : ''}${noteProjName ? '[' + noteProjName + '] ' : ''}${n.title}${notePhotos.length > 1 ? ` (사진 ${notePhotos.length}장)` : ''}`;
                 if (hasPhoto) {
                   return `
                     <div onclick="selectLifeNote('${escJs(n.id)}')"
                       title="${esc(cardTitleTooltip)}"
                       class="aspect-[3/4] rounded-lg overflow-hidden cursor-pointer relative group border transition-all bg-[#F2EFE8] ${isSelected ? 'border-[#1E2D5A] ring-2 ring-[#1E2D5A]/35' : 'border-[#E5E0D5] hover:border-[#1E2D5A]/45'}">
-                      <div class="absolute top-1 left-1 right-1 z-10 flex items-center gap-1 min-w-0 pointer-events-none">
-                        <span class="text-[8px] font-bold px-1 py-[1px] rounded truncate shadow-sm shrink-0 max-w-[56%] leading-tight ${catBadgeCls}">${esc(normTag)}</span>
-                        ${dateShort ? `<span class="text-[8px] font-semibold px-1 py-[1px] rounded bg-black/55 text-white/95 shadow-sm shrink-0 leading-tight">${esc(dateShort)}</span>` : ''}
+                      <div class="absolute top-1 left-1 right-1 z-10 flex items-center justify-between gap-1 min-w-0 pointer-events-none">
+                        <div class="flex items-center gap-1 min-w-0">
+                          <span style="${catBadge.style}" class="text-[8px] font-bold px-1 py-[1px] rounded truncate shadow-sm shrink-0 max-w-[56%] leading-tight ${catBadge.cls}">${esc(normTag)}</span>
+                          ${dateShort ? `<span class="text-[8px] font-semibold px-1 py-[1px] rounded bg-black/55 text-white/95 shadow-sm shrink-0 leading-tight">${esc(dateShort)}</span>` : ''}
+                        </div>
+                        ${notePhotos.length > 1 ? `<span class="text-[8px] font-bold px-1 py-[1px] rounded bg-black/65 text-white shrink-0 leading-tight">+${notePhotos.length - 1}</span>` : ''}
                       </div>
                       <img src="${esc(displayImg)}" alt="${esc(n.title)}"
                         onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden'); this.nextElementSibling.classList.add('flex');"
@@ -886,7 +973,7 @@ function renderLifestyle() {
                     title="${esc(cardTitleTooltip)}"
                     class="aspect-[3/4] rounded-lg p-1.5 cursor-pointer transition-all border flex flex-col justify-between overflow-hidden ${isSelected ? 'bg-[#F4F7FC] border-[#1E2D5A] ring-2 ring-[#1E2D5A]/25' : 'bg-white border-[#E5E0D5] hover:border-[#1E2D5A]/40'}">
                     <div class="flex items-center gap-1 min-w-0 w-full">
-                      <span class="text-[8px] font-bold px-1 py-[1px] rounded truncate shrink-0 max-w-[58%] leading-tight ${catBadgeCls}">${esc(normTag)}</span>
+                      <span style="${catBadge.style}" class="text-[8px] font-bold px-1 py-[1px] rounded truncate shrink-0 max-w-[58%] leading-tight ${catBadge.cls}">${esc(normTag)}</span>
                       ${dateShort ? `<span class="text-[8px] font-medium text-[#8C867C] shrink-0 leading-tight">${esc(dateShort)}</span>` : ''}
                     </div>
                     <div class="mt-auto w-full space-y-0.5">
@@ -911,8 +998,11 @@ function renderLifestyle() {
   } else {
     const noteTag = safeNormalizeLifeTag(selectedNote.tag);
     const schema = getLifeSchema(noteTag);
-    const data = parseLifeNoteData(noteTag, selectedNote.body);
-    const selectedDisplayImg = (selectedNote.resolvedPhotoUrl || selectedNote.photoUrl || '').trim();
+    const data = getLifeNoteFields(selectedNote, noteTag);
+    const notePhotos = getLifeNotePhotos(selectedNote);
+    const activePhotoIdx = getActiveLifePhotoIndex(selectedNote);
+    const activePhoto = notePhotos[activePhotoIdx] || null;
+    const selectedDisplayImg = activePhoto ? (activePhoto.resolvedUrl || activePhoto.url) : '';
     const noteProjId = getLifeNoteProjectId(selectedNote);
 
     col4Inner = `
@@ -921,10 +1011,12 @@ function renderLifestyle() {
         <div class="grid grid-cols-7 gap-1 shrink-0 pb-1.5 border-b border-[#EFECE4]">
           ${lifeCats.map(c => {
             const isCur = noteTag === c.name;
+            const cBadge = getColorBadgeAttrs(c.color);
             return `
               <button type="button" onclick="changeSelectedLifeNoteCategory('${escJs(selectedNote.id)}', '${escJs(c.name)}')"
                 title="[${esc(c.name)}] 기록장 양식으로 전환"
-                class="py-1 px-0.5 rounded-md text-[10px] text-center whitespace-nowrap truncate cursor-pointer transition-all wcat-${c.color} ${isCur ? 'ring-2 ring-[#1E2D5A] font-extrabold shadow-xs' : 'font-semibold opacity-70 hover:opacity-100'}">
+                style="${cBadge.style}"
+                class="py-1 px-0.5 rounded-md text-[10px] text-center whitespace-nowrap truncate cursor-pointer transition-all ${cBadge.cls} ${isCur ? 'ring-2 ring-[#1E2D5A] font-extrabold shadow-xs' : 'font-semibold opacity-70 hover:opacity-100'}">
                 ${esc(c.name)}
               </button>
             `;
@@ -960,60 +1052,72 @@ function renderLifestyle() {
               ${renderLifeTopRowsHtml(selectedNote.id, schema, data)}
             </div>
 
-            <!-- Row 6: Direct Photo Upload + URL Input + Open/Clear -->
+            <!-- Row 6: Multi-Photo Direct Upload + URL Append -->
             <div class="flex items-center gap-1 h-[28px] shrink-0">
-              <input id="ln-photo-file-input" type="file" accept="image/*" class="hidden"
+              <input id="ln-photo-file-input" type="file" accept="image/*" multiple class="hidden"
                 onchange="handleLifePhotoFileChange(event, '${escJs(selectedNote.id)}')" />
               <button type="button" onclick="triggerLifePhotoFilePicker()"
-                title="PC/모바일 사진 직접 첨부 (구글 드라이브 자동 저장 · Ctrl+V 및 드래그 지원)"
+                title="사진 1장 또는 여러 장 직접 첨부 (구글 드라이브 자동 저장 · 드래그/Ctrl+V 지원)"
                 class="h-full px-2 rounded-lg border border-[#1E2D5A]/30 bg-[#EEF3FA] hover:bg-[#DCE6F5] text-[10.5px] font-bold text-[#1E2D5A] inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors">
-                + 첨부
+                + 사진${notePhotos.length > 0 ? ` (${notePhotos.length})` : ''}
               </button>
-              <input id="ln-detail-photo" type="text" value="${esc(selectedNote.photoUrl && selectedNote.photoUrl.startsWith('data:') ? '' : (selectedNote.photoUrl || ''))}"
-                onchange="updateSelectedLifeNoteField('${escJs(selectedNote.id)}', 'photoUrl', this.value.trim(), true)"
-                placeholder="${selectedNote.photoUrl && selectedNote.photoUrl.startsWith('data:') ? '로컬 첨부 사진 저장됨' : '또는 사진 URL 붙여넣기...'}"
+              <input id="ln-detail-photo" type="text" value=""
+                onkeydown="if (event.key === 'Enter') { event.preventDefault(); addLifePhotoUrlInput('${escJs(selectedNote.id)}'); }"
+                placeholder="사진 URL 붙여넣고 Enter..."
                 class="flex-1 min-w-0 h-full text-[11px] bg-[#FCFBF7] border border-[#EFECE4] rounded-lg px-2 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]" />
-              ${selectedNote.photoUrl && !selectedNote.photoUrl.startsWith('data:') ? `
-                <a href="${esc(selectedNote.photoUrl)}" target="_blank" rel="noopener noreferrer" title="새 창에서 원본 사진 열기"
-                  class="h-full px-1.5 rounded-lg border border-[#E5E0D5] bg-[#F6F4EE] hover:bg-[#EAE6DC] text-[10.5px] font-bold text-[#1E2D5A] inline-flex items-center justify-center shrink-0">↗</a>
-              ` : ''}
+              <button type="button" onclick="addLifePhotoUrlInput('${escJs(selectedNote.id)}')" title="입력한 사진 URL 추가"
+                class="h-full px-1.5 rounded-lg border border-[#E5E0D5] bg-[#F6F4EE] hover:bg-[#EAE6DC] text-[10.5px] font-bold text-[#1E2D5A] inline-flex items-center justify-center shrink-0 cursor-pointer">추가</button>
             </div>
           </div>
 
-          <!-- Right Pure 3:4 Thumbnail (Click / Drag-and-Drop / Ctrl+V Paste Upload) -->
+          <!-- Right Pure 3:4 Multi-Photo Gallery Viewer (Click Lightbox / Drag-and-Drop / Ctrl+V) -->
           <div id="ln-photo-dropzone"
             ondragover="handleLifePhotoDragOver(event)"
             ondragleave="handleLifePhotoDragLeave(event)"
             ondrop="handleLifePhotoDrop(event, '${escJs(selectedNote.id)}')"
             class="h-[212px] xl:h-[224px] aspect-[3/4] shrink-0 rounded-xl overflow-hidden border border-[#E5E0D5] bg-[#FAF9F5] relative flex items-center justify-center group transition-all">
             ${selectedDisplayImg ? `
-              ${selectedDisplayImg.startsWith('data:') ? `
-                <div class="block w-full h-full">
-                  <img src="${esc(selectedDisplayImg)}" alt="${esc(selectedNote.title)}"
-                    class="w-full h-full object-cover" />
+              <div onclick="openLifePhotoLightbox('${escJs(selectedNote.id)}', ${activePhotoIdx})"
+                title="클릭하여 크게 보기 (드래그/Ctrl+V로 사진 추가)"
+                class="block w-full h-full cursor-pointer">
+                <img src="${esc(selectedDisplayImg)}" alt="${esc(selectedNote.title)}"
+                  onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden'); this.nextElementSibling.classList.add('flex');"
+                  class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200" />
+                <div class="hidden w-full h-full flex-col items-center justify-center p-2 text-center text-[#8C867C] gap-1">
+                  <span class="text-lg">🖼️</span>
+                  <span class="text-[9.5px] leading-tight">미리보기 불가<br/>클릭해 열기</span>
                 </div>
-              ` : `
-                <a href="${esc(selectedNote.photoUrl || selectedDisplayImg)}" target="_blank" rel="noopener noreferrer" title="클릭하여 원본 사진 열기 (드래그해 사진 교체 가능)" class="block w-full h-full">
-                  <img src="${esc(selectedDisplayImg)}" alt="${esc(selectedNote.title)}"
-                    onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden'); this.nextElementSibling.classList.add('flex');"
-                    class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200" />
-                  <div class="hidden w-full h-full flex-col items-center justify-center p-2 text-center text-[#8C867C] gap-1">
-                    <span class="text-lg">🖼️</span>
-                    <span class="text-[9.5px] leading-tight">미리보기 불가<br/>클릭해 열기</span>
-                  </div>
-                </a>
-              `}
+              </div>
+              ${notePhotos.length > 1 ? `
+                <div class="absolute top-1.5 left-1.5 z-10 px-1.5 py-0.5 rounded bg-black/65 text-white text-[9.5px] font-bold pointer-events-none">
+                  ${activePhotoIdx + 1} / ${notePhotos.length}
+                </div>
+                <button type="button" onclick="event.stopPropagation(); stepLifePhotoIndex('${escJs(selectedNote.id)}', -1)" title="이전 사진"
+                  class="absolute left-1 top-1/2 -translate-y-1/2 z-10 w-6 h-6 rounded-full bg-black/55 hover:bg-black/80 text-white text-xs font-bold flex items-center justify-center cursor-pointer opacity-80 group-hover:opacity-100">‹</button>
+                <button type="button" onclick="event.stopPropagation(); stepLifePhotoIndex('${escJs(selectedNote.id)}', 1)" title="다음 사진"
+                  class="absolute right-1 top-1/2 -translate-y-1/2 z-10 w-6 h-6 rounded-full bg-black/55 hover:bg-black/80 text-white text-xs font-bold flex items-center justify-center cursor-pointer opacity-80 group-hover:opacity-100">›</button>
+                <div class="absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1 bg-black/45 px-1.5 py-1 rounded-full">
+                  ${notePhotos.map((_, pIdx) => `
+                    <button type="button" onclick="event.stopPropagation(); setActiveLifePhotoIndex('${escJs(selectedNote.id)}', ${pIdx})"
+                      class="w-1.5 h-1.5 rounded-full cursor-pointer transition-all ${pIdx === activePhotoIdx ? 'bg-white scale-125' : 'bg-white/45 hover:bg-white/80'}"></button>
+                  `).join('')}
+                </div>
+              ` : ''}
               <div class="absolute bottom-1.5 right-1.5 z-10 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                <button type="button" onclick="event.stopPropagation(); triggerLifePhotoFilePicker()" title="다른 사진으로 변경"
-                  class="px-1.5 py-0.5 rounded bg-black/70 hover:bg-black/85 text-white text-[9.5px] font-semibold cursor-pointer">변경</button>
-                <button type="button" onclick="event.stopPropagation(); clearSelectedLifePhoto('${escJs(selectedNote.id)}')" title="첨부 사진 제거"
+                ${activePhotoIdx > 0 ? `
+                  <button type="button" onclick="event.stopPropagation(); makeActiveLifePhotoCover('${escJs(selectedNote.id)}')" title="이 사진을 카드 대표 사진으로 지정"
+                    class="px-1.5 py-0.5 rounded bg-[#1E2D5A]/85 hover:bg-[#1E2D5A] text-white text-[9px] font-semibold cursor-pointer">대표</button>
+                ` : ''}
+                <button type="button" onclick="event.stopPropagation(); triggerLifePhotoFilePicker()" title="사진 추가 첨부"
+                  class="px-1.5 py-0.5 rounded bg-black/70 hover:bg-black/85 text-white text-[9.5px] font-semibold cursor-pointer">+</button>
+                <button type="button" onclick="event.stopPropagation(); removeLifePhotoAt('${escJs(selectedNote.id)}', ${activePhotoIdx})" title="현재 사진 제거"
                   class="px-1.5 py-0.5 rounded bg-[#A8322B]/85 hover:bg-[#A8322B] text-white text-[9.5px] font-semibold cursor-pointer">✕</button>
               </div>
             ` : `
               <button type="button" onclick="triggerLifePhotoFilePicker()"
                 class="w-full h-full flex flex-col items-center justify-center p-2 text-center text-[#A8A298] hover:text-[#1E2D5A] hover:bg-[#EEF3FA]/70 transition-colors cursor-pointer gap-1">
                 <span class="text-xl opacity-70">📷</span>
-                <span class="text-[10px] font-bold leading-tight">사진 첨부</span>
+                <span class="text-[10px] font-bold leading-tight">사진 여러 장 첨부</span>
                 <span class="text-[8.5px] opacity-80 leading-tight">클릭 · 드래그<br/>Ctrl+V 붙여넣기</span>
               </button>
             `}
@@ -1099,7 +1203,7 @@ function submitQuickLifeProject(e) {
   saveState(`프로젝트 [${name}] 추가됨`);
   syncAuxStateDebounced();
   renderAll();
-  syncLifeProjectsToNotion();
+  syncLifeProjectsToDrive();
 
   pushUndoEntry({
     label: `일상 프로젝트 [${name}] 추가`,
@@ -1109,7 +1213,7 @@ function submitQuickLifeProject(e) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
-      syncLifeProjectsToNotion({ deletedName: name });
+      syncLifeProjectsToDrive({ deletedName: name });
     },
     redo: () => {
       state.lifeProjects = deepClone(nextProjects);
@@ -1117,7 +1221,7 @@ function submitQuickLifeProject(e) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
-      syncLifeProjectsToNotion();
+      syncLifeProjectsToDrive();
     },
   });
 }
@@ -1210,7 +1314,7 @@ function saveLifeProjectEditModal(e, projectId) {
   saveState('프로젝트 이름이 수정되었습니다');
   syncAuxStateDebounced();
   renderAll();
-  syncLifeProjectsToNotion({ renamed: { from: prevName, to: nextName } });
+  syncLifeProjectsToDrive({ renamed: { from: prevName, to: nextName } });
 
   pushUndoEntry({
     label: `일상 프로젝트 [${nextName}] 수정`,
@@ -1222,7 +1326,7 @@ function saveLifeProjectEditModal(e, projectId) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
-      syncLifeProjectsToNotion({ renamed: { from: nextName, to: prevName } });
+      syncLifeProjectsToDrive({ renamed: { from: nextName, to: prevName } });
     },
     redo: () => {
       state.lifeProjects = deepClone(nextProjects);
@@ -1232,7 +1336,7 @@ function saveLifeProjectEditModal(e, projectId) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
-      syncLifeProjectsToNotion({ renamed: { from: prevName, to: nextName } });
+      syncLifeProjectsToDrive({ renamed: { from: prevName, to: nextName } });
     },
   });
 }
@@ -1264,7 +1368,7 @@ function deleteLifeProject(projectId) {
   saveState();
   syncAuxStateDebounced();
   renderAll();
-  syncLifeProjectsToNotion({ deletedName: target.name });
+  syncLifeProjectsToDrive({ deletedName: target.name });
 
   const entryId = pushUndoEntry({
     label: `일상 프로젝트 [${target.name}] 삭제`,
@@ -1279,7 +1383,7 @@ function deleteLifeProject(projectId) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
-      await syncLifeProjectsToNotion();
+      await syncLifeProjectsToDrive();
       if (isLiveMode()) {
         for (const n of state.lifeNotes) {
           if (affSet.has(n.id)) await pushLifeNoteUpdate(n, false);
@@ -1297,7 +1401,7 @@ function deleteLifeProject(projectId) {
       saveState();
       syncAuxStateDebounced();
       renderAll();
-      syncLifeProjectsToNotion({ deletedName: target.name });
+      syncLifeProjectsToDrive({ deletedName: target.name });
     },
   });
 
@@ -1434,15 +1538,18 @@ function cycleQuickLifeTag() {
   renderAll();
 }
 
-function pushLifeNoteBodyUndo(note, label, prevTag, prevBody, coalesceKey = null) {
+function pushLifeNoteBodyUndo(note, label, prevTag, prevBody, coalesceKey = null, prevFields = null) {
   const nextTag = note.tag;
   const nextBody = note.body;
+  const nextFields = note.fields ? deepClone(note.fields) : null;
+  const savedPrevFields = prevFields ? deepClone(prevFields) : null;
   pushUndoEntry({
     label,
     coalesceKey,
     undo: () => {
       note.tag = prevTag;
       note.body = prevBody;
+      note.fields = savedPrevFields ? deepClone(savedPrevFields) : null;
       saveState();
       renderAll();
       scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 400);
@@ -1450,6 +1557,7 @@ function pushLifeNoteBodyUndo(note, label, prevTag, prevBody, coalesceKey = null
     redo: () => {
       note.tag = nextTag;
       note.body = nextBody;
+      note.fields = nextFields ? deepClone(nextFields) : null;
       saveState();
       renderAll();
       scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 400);
@@ -1467,7 +1575,8 @@ function changeSelectedLifeNoteCategory(id, nextTag) {
 
   const prevSchema = getLifeSchema(prevTag);
   const nextSchema = getLifeSchema(normNext);
-  const data = parseLifeNoteData(prevTag, note.body);
+  const prevFields = getLifeNoteFields(note, prevTag);
+  const data = { ...prevFields };
 
   if (prevSchema.primarySection !== nextSchema.primarySection) {
     const prevMain = (data[prevSchema.primarySection] || '').trim();
@@ -1478,12 +1587,11 @@ function changeSelectedLifeNoteCategory(id, nextTag) {
     }
   }
 
-  note.tag = normNext;
-  note.body = serializeLifeNoteData(normNext, data);
+  applyLifeNoteFields(note, normNext, data);
   saveState(`[${normNext}] 양식으로 변경되었습니다`);
   renderAll();
   scheduleDebouncedSync(`life::${id}`, () => pushLifeNoteUpdate(note, false), 300);
-  pushLifeNoteBodyUndo(note, `기록 [${note.title}] 양식 [${normNext}] 변경`, prevTag, prevBody);
+  pushLifeNoteBodyUndo(note, `기록 [${note.title}] 양식 [${normNext}] 변경`, prevTag, prevBody, null, prevFields);
 }
 
 function updateLifeField(id, fieldKey, val) {
@@ -1492,12 +1600,12 @@ function updateLifeField(id, fieldKey, val) {
   const prevTag = note.tag;
   const prevBody = note.body || '';
   const normTag = safeNormalizeLifeTag(note.tag);
-  const data = parseLifeNoteData(normTag, note.body);
-  data[fieldKey] = val;
-  note.body = serializeLifeNoteData(normTag, data);
+  const prevFields = getLifeNoteFields(note, normTag);
+  const data = { ...prevFields, [fieldKey]: val };
+  applyLifeNoteFields(note, normTag, data);
   saveState();
   scheduleDebouncedSync(`life::${id}`, () => pushLifeNoteUpdate(note, false), 1100);
-  pushLifeNoteBodyUndo(note, `기록 [${note.title}] ${fieldKey} 수정`, prevTag, prevBody, `life-field::${id}::${fieldKey}`);
+  pushLifeNoteBodyUndo(note, `기록 [${note.title}] ${fieldKey} 수정`, prevTag, prevBody, `life-field::${id}::${fieldKey}`, prevFields);
 }
 
 function setLifeFieldRating(id, ratingKey, score) {
@@ -1506,14 +1614,15 @@ function setLifeFieldRating(id, ratingKey, score) {
   const prevTag = note.tag;
   const prevBody = note.body || '';
   const normTag = safeNormalizeLifeTag(note.tag);
-  const data = parseLifeNoteData(normTag, note.body);
+  const prevFields = getLifeNoteFields(note, normTag);
+  const data = { ...prevFields };
   const cur = parseInt(data[ratingKey], 10) || 0;
   data[ratingKey] = cur === score ? '' : String(score);
-  note.body = serializeLifeNoteData(normTag, data);
+  applyLifeNoteFields(note, normTag, data);
   saveState();
   renderAll();
   scheduleDebouncedSync(`life::${id}`, () => pushLifeNoteUpdate(note, false), 600);
-  pushLifeNoteBodyUndo(note, `기록 [${note.title}] ${ratingKey} 변경`, prevTag, prevBody);
+  pushLifeNoteBodyUndo(note, `기록 [${note.title}] ${ratingKey} 변경`, prevTag, prevBody, null, prevFields);
 }
 
 function toggleLifeGenreChip(id, fieldKey, genre) {
@@ -1522,38 +1631,40 @@ function toggleLifeGenreChip(id, fieldKey, genre) {
   const prevTag = note.tag;
   const prevBody = note.body || '';
   const normTag = safeNormalizeLifeTag(note.tag);
-  const data = parseLifeNoteData(normTag, note.body);
+  const prevFields = getLifeNoteFields(note, normTag);
+  const data = { ...prevFields };
   data[fieldKey] = data[fieldKey] === genre ? '' : genre;
-  note.body = serializeLifeNoteData(normTag, data);
+  applyLifeNoteFields(note, normTag, data);
   saveState();
   renderAll();
   scheduleDebouncedSync(`life::${id}`, () => pushLifeNoteUpdate(note, false), 600);
-  pushLifeNoteBodyUndo(note, `기록 [${note.title}] 장르 변경`, prevTag, prevBody);
+  pushLifeNoteBodyUndo(note, `기록 [${note.title}] 장르 변경`, prevTag, prevBody, null, prevFields);
 }
 
 function handleLifeHashtagKey(e, id, fieldKey) {
+  if (e.isComposing || e.keyCode === 229) return;
   if (e.key !== 'Enter') return;
   e.preventDefault();
-  const raw = e.target.value.trim().replace(/^#+/, '').trim();
-  if (!raw) return;
+  const incoming = extractInputLifeHashtags(e.target.value);
+  if (incoming.length === 0) return;
   const note = state.lifeNotes.find(x => x.id === id);
   if (!note) return;
   const prevTag = note.tag;
   const prevBody = note.body || '';
   const normTag = safeNormalizeLifeTag(note.tag);
-  const data = parseLifeNoteData(normTag, note.body);
+  const prevFields = getLifeNoteFields(note, normTag);
+  const data = { ...prevFields };
   const tags = parseHashtagList(data[fieldKey]);
-  raw.split(/\s+/).forEach(tok => {
-    const clean = tok.replace(/^#+/, '').trim();
+  incoming.forEach(clean => {
     if (clean && !tags.includes(clean)) tags.push(clean);
   });
   data[fieldKey] = formatHashtagList(tags);
-  note.body = serializeLifeNoteData(normTag, data);
+  applyLifeNoteFields(note, normTag, data);
   saveState();
   renderAll();
   requestAnimationFrame(() => document.getElementById('ln-hash-input')?.focus());
   scheduleDebouncedSync(`life::${id}`, () => pushLifeNoteUpdate(note, false), 700);
-  pushLifeNoteBodyUndo(note, `기록 [${note.title}] 키워드 추가`, prevTag, prevBody);
+  pushLifeNoteBodyUndo(note, `기록 [${note.title}] 키워드 추가`, prevTag, prevBody, null, prevFields);
 }
 
 function removeLifeHashtag(id, fieldKey, tagIdx) {
@@ -1562,15 +1673,16 @@ function removeLifeHashtag(id, fieldKey, tagIdx) {
   const prevTag = note.tag;
   const prevBody = note.body || '';
   const normTag = safeNormalizeLifeTag(note.tag);
-  const data = parseLifeNoteData(normTag, note.body);
+  const prevFields = getLifeNoteFields(note, normTag);
+  const data = { ...prevFields };
   const tags = parseHashtagList(data[fieldKey]);
   tags.splice(tagIdx, 1);
   data[fieldKey] = formatHashtagList(tags);
-  note.body = serializeLifeNoteData(normTag, data);
+  applyLifeNoteFields(note, normTag, data);
   saveState();
   renderAll();
   scheduleDebouncedSync(`life::${id}`, () => pushLifeNoteUpdate(note, false), 700);
-  pushLifeNoteBodyUndo(note, `기록 [${note.title}] 키워드 삭제`, prevTag, prevBody);
+  pushLifeNoteBodyUndo(note, `기록 [${note.title}] 키워드 삭제`, prevTag, prevBody, null, prevFields);
 }
 
 function formatLifePriceField(id, fieldKey, inputEl) {
@@ -1968,7 +2080,7 @@ async function archiveWeeklySettlement() {
         renderAll();
       }
     } catch (err) {
-      showToast('주간 결산 노션 저장 실패: ' + err.message, true);
+      showToast('주간 결산 드라이브 저장 실패: ' + err.message, true);
     }
   }
 }
@@ -1982,7 +2094,13 @@ function selectLifeNote(id) {
 async function pushLifeNoteUpdate(note, rerenderOnPhoto = false) {
   if (!isLiveMode() || !note || String(note.id).startsWith('temp-')) return;
   const res = await callGasApi('updateLifeNote', note);
-  if (res && typeof res.resolvedPhotoUrl === 'string') {
+  if (res && Array.isArray(res.photos)) {
+    const prevJson = JSON.stringify(getLifeNotePhotos(note));
+    setLifeNotePhotos(note, res.photos);
+    const changed = prevJson !== JSON.stringify(getLifeNotePhotos(note));
+    saveState();
+    if (rerenderOnPhoto && changed) renderAll();
+  } else if (res && typeof res.resolvedPhotoUrl === 'string') {
     const changed = note.resolvedPhotoUrl !== res.resolvedPhotoUrl;
     note.resolvedPhotoUrl = res.resolvedPhotoUrl;
     saveState();
@@ -2055,7 +2173,7 @@ async function addQuickLifeNote(e) {
         }
       }
     } catch (err) {
-      showToast('노션 일상 기록 등록 실패: ' + err.message, true);
+      showToast('드라이브 일상 기록 등록 실패: ' + err.message, true);
     }
   }
 }
@@ -2102,7 +2220,7 @@ async function saveToastLifeNoteDetail(id) {
   if (!note) return;
   const normTag = safeNormalizeLifeTag(note.tag);
   const schema = getLifeSchema(normTag);
-  const data = parseLifeNoteData(normTag, note.body);
+  const data = getLifeNoteFields(note, normTag);
 
   (schema.topRows || []).forEach(r => {
     if (r.type === 'pair') {
@@ -2117,8 +2235,7 @@ async function saveToastLifeNoteDetail(id) {
       const hInp = document.getElementById('ln-hash-input');
       if (hInp && hInp.value.trim()) {
         const tags = parseHashtagList(data[r.key]);
-        hInp.value.trim().split(/\s+/).forEach(tok => {
-          const clean = tok.replace(/^#+/, '').trim();
+        extractInputLifeHashtags(hInp.value).forEach(clean => {
           if (clean && !tags.includes(clean)) tags.push(clean);
         });
         data[r.key] = formatHashtagList(tags);
@@ -2134,16 +2251,18 @@ async function saveToastLifeNoteDetail(id) {
   const tEl = document.getElementById('ln-detail-title');
   const pEl = document.getElementById('ln-detail-photo');
   if (tEl && tEl.value.trim()) note.title = tEl.value.trim();
-  if (pEl) {
-    const newUrl = pEl.value.trim();
-    const isLocalDataImg = Boolean(note.photoUrl && note.photoUrl.startsWith('data:'));
-    if (!(isLocalDataImg && newUrl === '')) {
-      if (note.photoUrl !== newUrl) note.resolvedPhotoUrl = newUrl;
-      note.photoUrl = newUrl;
+  if (pEl && pEl.value.trim()) {
+    const typedUrl = pEl.value.trim();
+    const curPhotos = getLifeNotePhotos(note);
+    if (!curPhotos.some(p => p.url === typedUrl)) {
+      curPhotos.push({ url: typedUrl, resolvedUrl: typedUrl });
+      setLifeNotePhotos(note, curPhotos);
+      lifePhotoActiveIdxMap[note.id] = curPhotos.length - 1;
     }
+    pEl.value = '';
   }
 
-  note.body = serializeLifeNoteData(normTag, data);
+  applyLifeNoteFields(note, normTag, data);
   saveState('일상 기록이 저장됨');
   renderAll();
 
@@ -2152,7 +2271,7 @@ async function saveToastLifeNoteDetail(id) {
       if (debounceTimers[`life::${id}`]) clearTimeout(debounceTimers[`life::${id}`]);
       await pushLifeNoteUpdate(note, true);
     } catch (err) {
-      showToast('노션 일상 기록 저장 실패: ' + err.message, true);
+      showToast('드라이브 일상 기록 저장 실패: ' + err.message, true);
     }
   }
 }
@@ -2231,7 +2350,7 @@ async function deleteSelectedLifeNote(id) {
 
 
 // =========================================================================
-// DIRECT PHOTO ATTACHMENT (CLICK / DRAG-DROP / CTRL+V -> GOOGLE DRIVE UPLOAD)
+// MULTI-PHOTO GALLERY & DIRECT UPLOAD (CLICK / MULTI-DROP / CTRL+V -> DRIVE)
 // =========================================================================
 function triggerLifePhotoFilePicker() {
   const inp = document.getElementById('ln-photo-file-input');
@@ -2242,9 +2361,9 @@ function triggerLifePhotoFilePicker() {
 }
 
 function handleLifePhotoFileChange(e, noteId) {
-  const file = e.target?.files?.[0];
-  if (!file) return;
-  attachLifePhotoFile(noteId, file);
+  const files = Array.from(e.target?.files || []).filter(f => String(f.type || '').startsWith('image/'));
+  if (files.length === 0) return;
+  attachLifePhotoFiles(noteId, files);
 }
 
 function handleLifePhotoDragOver(e) {
@@ -2261,13 +2380,201 @@ function handleLifePhotoDragLeave(e) {
 function handleLifePhotoDrop(e, noteId) {
   e.preventDefault();
   e.currentTarget.classList.remove('ring-2', 'ring-[#1E2D5A]', 'bg-[#EEF3FA]', 'border-dashed');
-  const file = e.dataTransfer?.files?.[0];
-  if (!file) return;
-  if (!String(file.type || '').startsWith('image/')) {
+  const files = Array.from(e.dataTransfer?.files || []).filter(f => String(f.type || '').startsWith('image/'));
+  if (files.length === 0) {
     showToast('이미지 파일(JPG, PNG, WEBP 등)만 첨부할 수 있습니다', true);
     return;
   }
-  attachLifePhotoFile(noteId, file);
+  attachLifePhotoFiles(noteId, files);
+}
+
+function stepLifePhotoIndex(noteId, delta) {
+  const note = state.lifeNotes.find(x => x.id === noteId);
+  if (!note) return;
+  const photos = getLifeNotePhotos(note);
+  if (photos.length <= 1) return;
+  const cur = getActiveLifePhotoIndex(note);
+  lifePhotoActiveIdxMap[noteId] = (cur + delta + photos.length) % photos.length;
+  renderAll();
+}
+
+function setActiveLifePhotoIndex(noteId, idx) {
+  const note = state.lifeNotes.find(x => x.id === noteId);
+  if (!note) return;
+  const photos = getLifeNotePhotos(note);
+  if (photos.length === 0) return;
+  lifePhotoActiveIdxMap[noteId] = Math.max(0, Math.min(idx, photos.length - 1));
+  renderAll();
+}
+
+function makeActiveLifePhotoCover(noteId) {
+  const note = state.lifeNotes.find(x => x.id === noteId);
+  if (!note) return;
+  const prevPhotos = deepClone(getLifeNotePhotos(note));
+  const idx = getActiveLifePhotoIndex(note);
+  if (idx <= 0 || idx >= prevPhotos.length) return;
+
+  const nextPhotos = deepClone(prevPhotos);
+  const [picked] = nextPhotos.splice(idx, 1);
+  nextPhotos.unshift(picked);
+  setLifeNotePhotos(note, nextPhotos);
+  lifePhotoActiveIdxMap[noteId] = 0;
+  saveState('카드 대표 사진이 변경되었습니다');
+  renderAll();
+  scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
+
+  pushUndoEntry({
+    label: `기록 [${note.title}] 대표 사진 변경`,
+    undo: () => {
+      setLifeNotePhotos(note, deepClone(prevPhotos));
+      lifePhotoActiveIdxMap[noteId] = idx;
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
+    },
+    redo: () => {
+      setLifeNotePhotos(note, deepClone(nextPhotos));
+      lifePhotoActiveIdxMap[noteId] = 0;
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
+    },
+  });
+}
+
+function addLifePhotoUrlInput(noteId) {
+  const note = state.lifeNotes.find(x => x.id === noteId);
+  const inp = document.getElementById('ln-detail-photo');
+  if (!note || !inp) return;
+  const rawUrl = inp.value.trim();
+  if (!rawUrl) return;
+
+  const prevPhotos = deepClone(getLifeNotePhotos(note));
+  if (prevPhotos.some(p => p.url === rawUrl)) {
+    showToast('이미 첨부된 사진 URL입니다');
+    inp.value = '';
+    return;
+  }
+
+  const nextPhotos = [...prevPhotos, { url: rawUrl, resolvedUrl: rawUrl }];
+  setLifeNotePhotos(note, nextPhotos);
+  lifePhotoActiveIdxMap[noteId] = nextPhotos.length - 1;
+  inp.value = '';
+  saveState(`사진 URL이 추가되었습니다 (${nextPhotos.length}장)`);
+  renderAll();
+  scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, true), 250);
+
+  pushUndoEntry({
+    label: `기록 [${note.title}] 사진 URL 추가`,
+    undo: () => {
+      setLifeNotePhotos(note, deepClone(prevPhotos));
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
+    },
+    redo: () => {
+      setLifeNotePhotos(note, deepClone(nextPhotos));
+      lifePhotoActiveIdxMap[noteId] = nextPhotos.length - 1;
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, true), 300);
+    },
+  });
+}
+
+function removeLifePhotoAt(noteId, photoIdx) {
+  const note = state.lifeNotes.find(x => x.id === noteId);
+  if (!note) return;
+  const prevPhotos = deepClone(getLifeNotePhotos(note));
+  if (photoIdx < 0 || photoIdx >= prevPhotos.length) return;
+
+  const nextPhotos = prevPhotos.filter((_, i) => i !== photoIdx);
+  setLifeNotePhotos(note, nextPhotos);
+  lifePhotoActiveIdxMap[noteId] = Math.max(0, Math.min(photoIdx, nextPhotos.length - 1));
+  saveState();
+  renderAll();
+  scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
+
+  const entryId = pushUndoEntry({
+    label: `기록 [${note.title}] 사진 제거`,
+    undo: () => {
+      setLifeNotePhotos(note, deepClone(prevPhotos));
+      lifePhotoActiveIdxMap[noteId] = photoIdx;
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
+    },
+    redo: () => {
+      setLifeNotePhotos(note, deepClone(nextPhotos));
+      lifePhotoActiveIdxMap[noteId] = Math.max(0, Math.min(photoIdx, nextPhotos.length - 1));
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
+    },
+  });
+
+  showToast('사진이 제거되었습니다', {
+    duration: 4500,
+    actionLabel: '실행 취소',
+    onAction: () => undoByEntryId(entryId),
+  });
+}
+
+function openLifePhotoLightbox(noteId, startIdx = 0) {
+  const note = state.lifeNotes.find(x => x.id === noteId);
+  if (!note) return;
+  const photos = getLifeNotePhotos(note);
+  if (photos.length === 0) return;
+
+  let curIdx = Math.max(0, Math.min(startIdx, photos.length - 1));
+  const renderLightbox = () => {
+    const item = photos[curIdx];
+    const src = item.resolvedUrl || item.url;
+    document.getElementById('modal-subtitle').textContent = `${note.date || ''} · 사진 ${curIdx + 1} / ${photos.length}`;
+    document.getElementById('modal-title').textContent = note.title || '첨부 사진';
+    document.getElementById('modal-body').innerHTML = `
+      <div class="relative flex items-center justify-center bg-[#F2EFE8] rounded-xl overflow-hidden min-h-[280px] max-h-[60vh]">
+        <img src="${esc(src)}" alt="${esc(note.title)}" class="max-h-[60vh] max-w-full object-contain" />
+        ${photos.length > 1 ? `
+          <button type="button" onclick="window._lbStep(-1)" class="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white text-base font-bold flex items-center justify-center cursor-pointer">‹</button>
+          <button type="button" onclick="window._lbStep(1)" class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white text-base font-bold flex items-center justify-center cursor-pointer">›</button>
+        ` : ''}
+      </div>
+      ${photos.length > 1 ? `
+        <div class="flex items-center gap-1.5 overflow-x-auto paper-scroll pt-1">
+          ${photos.map((p, i) => `
+            <button type="button" onclick="window._lbJump(${i})"
+              class="w-12 h-12 rounded-lg overflow-hidden border shrink-0 cursor-pointer transition-all ${i === curIdx ? 'border-[#1E2D5A] ring-2 ring-[#1E2D5A]/50' : 'border-[#E5E0D5] opacity-70 hover:opacity-100'}">
+              <img src="${esc(p.resolvedUrl || p.url)}" class="w-full h-full object-cover" />
+            </button>
+          `).join('')}
+        </div>
+      ` : ''}
+    `;
+    document.getElementById('modal-footer').innerHTML = `
+      <div class="flex items-center gap-2">
+        ${!item.url.startsWith('data:') ? `<a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#F2EFE8] text-[11px] font-semibold text-[#1E2D5A]">새 창에서 원본 열기 ↗</a>` : ''}
+        <button type="button" onclick="removeLifePhotoAt('${escJs(note.id)}', ${curIdx}); closeModal();" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[#C85A53] hover:bg-[#FCEAE8] cursor-pointer">이 사진 삭제</button>
+      </div>
+      <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">닫기</button>
+    `;
+  };
+
+  window._lbStep = (delta) => {
+    curIdx = (curIdx + delta + photos.length) % photos.length;
+    lifePhotoActiveIdxMap[noteId] = curIdx;
+    renderLightbox();
+    renderAll();
+  };
+  window._lbJump = (i) => {
+    curIdx = i;
+    lifePhotoActiveIdxMap[noteId] = curIdx;
+    renderLightbox();
+    renderAll();
+  };
+
+  renderLightbox();
+  showModal();
 }
 
 function compressLifePhotoFile(file, maxDim = 1280, quality = 0.82) {
@@ -2321,88 +2628,65 @@ function compressLifePhotoFile(file, maxDim = 1280, quality = 0.82) {
   });
 }
 
-async function attachLifePhotoFile(noteId, file) {
+async function attachLifePhotoFiles(noteId, files) {
   const note = state.lifeNotes.find(x => x.id === noteId);
-  if (!note) return;
+  if (!note || !Array.isArray(files) || files.length === 0) return;
   if (lifePhotoUploadingNoteId) {
     showToast('이전 사진을 업로드하는 중입니다. 잠시만 기다려 주세요.');
     return;
   }
 
-  const prevUrl = note.photoUrl || '';
-  const prevResolved = note.resolvedPhotoUrl || '';
+  const prevPhotos = deepClone(getLifeNotePhotos(note));
+  const isLive = isLiveMode();
+  const addedItems = [];
 
   try {
     lifePhotoUploadingNoteId = noteId;
     renderAll();
 
-    const isLive = isLiveMode();
-    const compressed = await compressLifePhotoFile(file, isLive ? 1280 : 840, isLive ? 0.82 : 0.72);
-
-    // Instant local preview
-    note.resolvedPhotoUrl = compressed.dataUrl;
-    renderAll();
-
-    if (!isLive) {
-      note.photoUrl = compressed.dataUrl;
-      note.resolvedPhotoUrl = compressed.dataUrl;
-      lifePhotoUploadingNoteId = null;
-      saveState('사진이 첨부되었습니다 (데모 모드 로컬 저장)');
-      renderAll();
-
-      pushUndoEntry({
-        label: `기록 [${note.title}] 사진 첨부`,
-        undo: () => {
-          note.photoUrl = prevUrl;
-          note.resolvedPhotoUrl = prevResolved;
-          saveState();
-          renderAll();
-        },
-        redo: () => {
-          note.photoUrl = compressed.dataUrl;
-          note.resolvedPhotoUrl = compressed.dataUrl;
-          saveState();
-          renderAll();
-        },
-      });
-      return;
+    for (let i = 0; i < files.length; i++) {
+      const compressed = await compressLifePhotoFile(files[i], isLive ? 1280 : 840, isLive ? 0.82 : 0.72);
+      if (!isLive) {
+        addedItems.push({ url: compressed.dataUrl, resolvedUrl: compressed.dataUrl });
+      } else {
+        const res = await callGasApi('uploadLifePhoto', {
+          fileName: compressed.fileName,
+          mimeType: compressed.mimeType,
+          base64: compressed.base64,
+          noteTitle: note.title || '일상기록',
+          noteDate: note.date || TODAY_STR,
+        });
+        const uploadedUrl = String(res?.photoUrl || res?.url || '').trim();
+        if (!uploadedUrl) throw new Error('드라이브에서 사진 URL을 받지 못했습니다.');
+        addedItems.push({ url: uploadedUrl, resolvedUrl: uploadedUrl });
+      }
     }
 
-    // Live mode: upload to Google Drive via Code.gs
-    const res = await callGasApi('uploadLifePhoto', {
-      fileName: compressed.fileName,
-      mimeType: compressed.mimeType,
-      base64: compressed.base64,
-      noteTitle: note.title || '일상기록',
-      noteDate: note.date || TODAY_STR,
-    });
-
-    const uploadedUrl = String(res?.photoUrl || res?.url || '').trim();
-    if (!uploadedUrl) {
-      throw new Error('드라이브에서 사진 URL을 받지 못했습니다.');
-    }
-
-    note.photoUrl = uploadedUrl;
-    note.resolvedPhotoUrl = uploadedUrl;
+    const nextPhotos = [...prevPhotos, ...addedItems];
+    setLifeNotePhotos(note, nextPhotos);
+    lifePhotoActiveIdxMap[noteId] = nextPhotos.length - 1;
     lifePhotoUploadingNoteId = null;
-    saveState('사진이 구글 드라이브에 업로드되어 첨부되었습니다');
+
+    saveState(addedItems.length > 1
+      ? `사진 ${addedItems.length}장이 구글 드라이브에 첨부되었습니다 (총 ${nextPhotos.length}장)`
+      : `사진이 구글 드라이브에 첨부되었습니다 (총 ${nextPhotos.length}장)`);
     renderAll();
 
-    // Sync updated photoUrl to Notion
-    await pushLifeNoteUpdate(note, false);
+    if (isLive) {
+      await pushLifeNoteUpdate(note, false);
+    }
 
     pushUndoEntry({
-      label: `기록 [${note.title}] 사진 첨부`,
+      label: `기록 [${note.title}] 사진 ${addedItems.length}장 첨부`,
       undo: () => {
-        note.photoUrl = prevUrl;
-        note.resolvedPhotoUrl = prevResolved;
+        setLifeNotePhotos(note, deepClone(prevPhotos));
         saveState();
         renderAll();
         scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
       },
       redo: () => {
-        note.photoUrl = uploadedUrl;
-        note.resolvedPhotoUrl = uploadedUrl;
+        setLifeNotePhotos(note, deepClone(nextPhotos));
+        lifePhotoActiveIdxMap[noteId] = nextPhotos.length - 1;
         saveState();
         renderAll();
         scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
@@ -2410,55 +2694,11 @@ async function attachLifePhotoFile(noteId, file) {
     });
   } catch (err) {
     console.error('사진 첨부 실패:', err);
-    note.photoUrl = prevUrl;
-    note.resolvedPhotoUrl = prevResolved;
+    setLifeNotePhotos(note, prevPhotos);
     lifePhotoUploadingNoteId = null;
     renderAll();
-    const msg = String(err?.message || err);
-    if (/unknown action|지원하지 않는|정의되지/i.test(msg)) {
-      showToast('Code.gs에 사진 업로드(uploadLifePhoto) 코드를 추가 후 새 버전 배포가 필요합니다', true);
-    } else {
-      showToast('사진 첨부 실패: ' + msg, true);
-    }
+    showToast('사진 첨부 실패: ' + String(err?.message || err), true);
   }
-}
-
-function clearSelectedLifePhoto(noteId) {
-  const note = state.lifeNotes.find(x => x.id === noteId);
-  if (!note) return;
-  const prevUrl = note.photoUrl || '';
-  const prevResolved = note.resolvedPhotoUrl || '';
-  if (!prevUrl && !prevResolved) return;
-
-  note.photoUrl = '';
-  note.resolvedPhotoUrl = '';
-  saveState();
-  renderAll();
-  scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
-
-  const entryId = pushUndoEntry({
-    label: `기록 [${note.title}] 사진 제거`,
-    undo: () => {
-      note.photoUrl = prevUrl;
-      note.resolvedPhotoUrl = prevResolved;
-      saveState();
-      renderAll();
-      scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
-    },
-    redo: () => {
-      note.photoUrl = '';
-      note.resolvedPhotoUrl = '';
-      saveState();
-      renderAll();
-      scheduleDebouncedSync(`life::${note.id}`, () => pushLifeNoteUpdate(note, false), 300);
-    },
-  });
-
-  showToast('첨부 사진이 제거되었습니다', {
-    duration: 4500,
-    actionLabel: '실행 취소',
-    onAction: () => undoByEntryId(entryId),
-  });
 }
 
 // Ctrl+V clipboard image paste support on Lifestyle tab
@@ -2466,10 +2706,11 @@ document.addEventListener('paste', (e) => {
   if (typeof state === 'undefined' || state.activeTab !== 'lifestyle') return;
   if (!state.selectedLifeNoteId) return;
   const items = Array.from(e.clipboardData?.items || []);
-  const imgItem = items.find(it => String(it.type || '').startsWith('image/'));
-  if (!imgItem) return;
-  const file = imgItem.getAsFile();
-  if (!file) return;
+  const imgFiles = items
+    .filter(it => String(it.type || '').startsWith('image/'))
+    .map(it => it.getAsFile())
+    .filter(Boolean);
+  if (imgFiles.length === 0) return;
   e.preventDefault();
-  attachLifePhotoFile(state.selectedLifeNoteId, file);
+  attachLifePhotoFiles(state.selectedLifeNoteId, imgFiles);
 });

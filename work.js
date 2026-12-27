@@ -107,7 +107,7 @@ function renderWork() {
               const stats = getWorkProjectStats(p.name);
               const dday = p.targetDate ? formatDdayLabel(p.targetDate) : '';
               const isSel = activeProject && activeProject.id === p.id;
-              const dotHex = NOTION_DOT_COLORS[p.color] || NOTION_DOT_COLORS.default;
+              const dotHex = getColorDotHex(p.color);
               return `
                 <div draggable="true"
                   ondragstart="handleWorkProjectDragStart(event, '${escJs(p.id)}')"
@@ -157,7 +157,7 @@ function renderWork() {
       <div class="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
         <div class="flex items-center gap-1.5 min-w-0">
           ${activeProject
-            ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded wcat-${activeProject.color || 'default'} truncate max-w-[160px]">${esc(activeProject.name)}</span>`
+            ? (() => { const _b = getColorBadgeAttrs(activeProject.color || 'default'); return `<span style="${_b.style}" class="text-[11px] font-bold px-2 py-0.5 rounded ${_b.cls} truncate max-w-[160px]">${esc(activeProject.name)}</span>`; })()
             : isUnassignedMode
               ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-[#EFECE4] text-[#4E4A43]">미배정 업무</span>`
               : `<span class="text-xs font-bold text-[#1E2D5A]">전체 업무</span>`
@@ -195,7 +195,7 @@ function renderWork() {
                 class="px-2.5 py-2 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${isSelected ? 'bg-[#EEF3FA] border-[#1E2D5A]/55' : 'bg-white border-[#E5E0D5] hover:bg-[#FAF9F5]'}">
                 <div class="flex items-center gap-2 min-w-0 flex-1">
                   <input type="checkbox" ${isDone ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleWorkTaskDone('${escJs(t.id)}')" class="w-4 h-4 accent-[#1E2D5A] cursor-pointer shrink-0" />
-                  ${(!activeProject && projObj) ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 wcat-${projObj.color || 'default'}">${esc(projObj.name)}</span>` : ''}
+                  ${(!activeProject && projObj) ? (() => { const _b = getColorBadgeAttrs(projObj.color || 'default'); return `<span style="${_b.style}" class="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${_b.cls}">${esc(projObj.name)}</span>`; })() : ''}
                   <div class="min-w-0 flex-1">
                     <div class="text-xs font-semibold truncate ${isDone ? 'line-through text-[#99948B]' : 'text-[#2C2B28]'}">${esc(t.title)}</div>
                     <div data-work-memo-preview="${esc(t.id)}" class="text-[10.5px] text-[#8C867C] truncate leading-tight mt-0.5 ${isDone ? 'opacity-65' : ''} ${memoText ? '' : 'hidden'}">${esc(memoText)}</div>
@@ -218,7 +218,7 @@ function renderWork() {
         }
       </div>
 
-      <!-- 중앙 하단: 선택된 프로젝트 메모 (통짜 1칸, 노션 프로젝트 DB 연동) -->
+      <!-- 중앙 하단: 선택된 프로젝트 메모 (통짜 1칸, 구글 드라이브 work.json 연동) -->
       ${activeProject ? `
         <div class="h-[30%] min-h-[145px] bg-white border border-[#E5E0D5] rounded-xl p-2.5 flex flex-col gap-1.5 shrink-0 overflow-hidden">
           <div class="flex items-center justify-between gap-2 shrink-0">
@@ -382,7 +382,7 @@ async function pushWorkProjectUpsert(project, previousName = '') {
 function openWorkProjectModal(projectId) {
   const existing = projectId ? (state.workProjects || []).find(p => p.id === projectId) : null;
   const initColor = existing?.color || 'blue';
-  document.getElementById('modal-subtitle').textContent = '노션 업무 분류 색상과 연동되며, 목표일을 입력하면 구글 캘린더(업무)에도 자동 표시됩니다.';
+  document.getElementById('modal-subtitle').textContent = '원하는 색상을 자유롭게 고를 수 있으며, 목표일을 입력하면 구글 캘린더(업무)에도 자동 표시됩니다.';
   document.getElementById('modal-title').textContent = existing ? '프로젝트 수정' : '새 프로젝트 추가';
 
   document.getElementById('modal-body').innerHTML = `
@@ -402,15 +402,28 @@ function openWorkProjectModal(projectId) {
           class="w-full text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#1E2D5A]" />
       </div>
       <div>
-        <label class="block text-[11px] font-bold text-[#6B6760] mb-1.5">노션 선택 속성 색상</label>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="text-[11px] font-bold text-[#6B6760]">프로젝트 색상</label>
+          <label class="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-[#1E2D5A] cursor-pointer">
+            <input id="wp-modal-color-hex" type="color" value="${getColorDotHex(initColor)}"
+              oninput="pickWorkProjectModalColor(this.value)"
+              class="diary-color-input w-6 h-6" />
+            <span id="wp-modal-color-label">${isHexColor(initColor) ? esc(initColor.toUpperCase()) : '직접 선택'}</span>
+          </label>
+        </div>
         <input id="wp-modal-color" type="hidden" value="${esc(initColor)}" />
         <div class="grid grid-cols-5 gap-1.5">
-          ${NOTION_COLORS.map(c => `
-            <button type="button" data-wp-color="${c.id}" onclick="pickWorkProjectModalColor('${c.id}')"
-              class="wp-color-btn px-2 py-1.5 rounded-lg text-[11px] font-bold text-center cursor-pointer transition-all wcat-${c.id} ${initColor === c.id ? 'ring-2 ring-[#1E2D5A]' : 'hover:opacity-85'}">
-              ${c.label}
-            </button>
-          `).join('')}
+          ${COLOR_PRESETS.map(c => {
+            const b = getColorBadgeAttrs(c.id);
+            const isSel = String(initColor).toUpperCase() === String(c.id).toUpperCase();
+            return `
+              <button type="button" data-wp-color="${c.id}" onclick="pickWorkProjectModalColor('${c.id}')"
+                style="${b.style}"
+                class="wp-color-btn px-2 py-1.5 rounded-lg text-[11px] font-bold text-center cursor-pointer transition-all ${b.cls} ${isSel ? 'ring-2 ring-[#1E2D5A]' : 'hover:opacity-85'}">
+                ${c.label}
+              </button>
+            `;
+          }).join('')}
         </div>
       </div>
     </form>
@@ -430,10 +443,15 @@ function openWorkProjectModal(projectId) {
 }
 
 function pickWorkProjectModalColor(colorId) {
+  const clean = isHexColor(colorId) ? normalizeHexColor(colorId) : colorId;
   const hidden = document.getElementById('wp-modal-color');
-  if (hidden) hidden.value = colorId;
+  if (hidden) hidden.value = clean;
+  const hexInp = document.getElementById('wp-modal-color-hex');
+  if (hexInp) hexInp.value = getColorDotHex(clean);
+  const lbl = document.getElementById('wp-modal-color-label');
+  if (lbl) lbl.textContent = isHexColor(clean) ? clean : '직접 선택';
   document.querySelectorAll('.wp-color-btn').forEach(btn => {
-    const isSel = btn.getAttribute('data-wp-color') === colorId;
+    const isSel = String(btn.getAttribute('data-wp-color') || '').toUpperCase() === String(clean || '').toUpperCase();
     btn.classList.toggle('ring-2', isSel);
     btn.classList.toggle('ring-[#1E2D5A]', isSel);
   });
@@ -539,7 +557,7 @@ async function saveWorkProjectModal(e, projectId) {
       await pushWorkProjectUpsert(target, previousName);
       renderAll();
     } catch (err) {
-      showToast('노션·달력 프로젝트 동기화 실패: ' + err.message, true);
+      showToast('드라이브·달력 프로젝트 동기화 실패: ' + err.message, true);
     }
   }
 }
@@ -671,7 +689,7 @@ async function saveToastWorkProjectMemo(projectId) {
       if (debounceTimers[`wproj::${projectId}`]) clearTimeout(debounceTimers[`wproj::${projectId}`]);
       await pushWorkProjectUpsert(p);
     } catch (err) {
-      showToast('프로젝트 메모 노션 저장 실패: ' + err.message, true);
+      showToast('프로젝트 메모 드라이브 저장 실패: ' + err.message, true);
     }
   }
 }
@@ -882,7 +900,7 @@ async function addQuickWorkTask(e) {
         }
       }
     } catch (err) {
-      showToast('노션 업무 등록 실패: ' + err.message, true);
+      showToast('드라이브 업무 등록 실패: ' + err.message, true);
     }
   }
 }
@@ -991,7 +1009,7 @@ async function saveToastWorkDetail(id) {
       if (debounceTimers[`work::${id}`]) clearTimeout(debounceTimers[`work::${id}`]);
       await pushWorkTaskUpdate(task);
     } catch (err) {
-      showToast('노션 업무 저장 실패: ' + err.message, true);
+      showToast('드라이브 업무 저장 실패: ' + err.message, true);
     }
   }
 }

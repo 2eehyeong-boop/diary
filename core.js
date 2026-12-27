@@ -53,21 +53,8 @@ const CATEGORY_TO_GCAL = {
 const WRITABLE_CAL_CATEGORIES = ['학사일정', '수업·면학', '근무', '업무', '개인'];
 const READONLY_CAL_CATEGORIES = ['공휴일', '생일'];
 
-// Exact 10 Notion Select Colors
-const NOTION_COLORS = [
-  { id: 'default', label: '기본' },
-  { id: 'gray', label: '회색' },
-  { id: 'brown', label: '갈색' },
-  { id: 'orange', label: '주황색' },
-  { id: 'yellow', label: '노란색' },
-  { id: 'green', label: '초록색' },
-  { id: 'blue', label: '파란색' },
-  { id: 'purple', label: '보라색' },
-  { id: 'pink', label: '분홍색' },
-  { id: 'red', label: '빨간색' },
-];
-
-const NOTION_DOT_COLORS = {
+// Harmonious Color Presets (Legacy Named Colors + Curated Paper-Friendly HEX + Free Picker)
+const NAMED_COLOR_HEX = {
   default: '#99948B',
   gray: '#7D7972',
   brown: '#8D6147',
@@ -79,6 +66,84 @@ const NOTION_DOT_COLORS = {
   pink: '#C45374',
   red: '#C85A53',
 };
+
+const COLOR_PRESETS = [
+  { id: 'default', label: '기본', hex: '#99948B' },
+  { id: 'gray', label: '회색', hex: '#7D7972' },
+  { id: 'brown', label: '갈색', hex: '#8D6147' },
+  { id: 'orange', label: '주황', hex: '#D97736' },
+  { id: 'yellow', label: '노랑', hex: '#D4A738' },
+  { id: 'green', label: '초록', hex: '#3A7856' },
+  { id: 'blue', label: '파랑', hex: '#4A749C' },
+  { id: 'purple', label: '보라', hex: '#7C5DB8' },
+  { id: 'pink', label: '분홍', hex: '#C45374' },
+  { id: 'red', label: '빨강', hex: '#C85A53' },
+  { id: '#1E2D5A', label: '네이비', hex: '#1E2D5A' },
+  { id: '#2E8B7E', label: '민트', hex: '#2E8B7E' },
+  { id: '#5E7438', label: '올리브', hex: '#5E7438' },
+  { id: '#B85C43', label: '테라코타', hex: '#B85C43' },
+  { id: '#56657A', label: '슬레이트', hex: '#56657A' },
+];
+
+function isHexColor(val) {
+  return /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/.test(String(val || '').trim());
+}
+
+function normalizeHexColor(hex) {
+  const s = String(hex || '').trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toUpperCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+    return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toUpperCase();
+  }
+  return '#4A749C';
+}
+
+function getColorDotHex(colorVal) {
+  const s = String(colorVal || '').trim();
+  if (isHexColor(s)) return normalizeHexColor(s);
+  return NAMED_COLOR_HEX[s] || NAMED_COLOR_HEX.default;
+}
+
+function hexToRgbTuple(hex) {
+  const h = normalizeHexColor(hex).slice(1);
+  return [
+    parseInt(h.slice(0, 2), 16),
+    parseInt(h.slice(2, 4), 16),
+    parseInt(h.slice(4, 6), 16),
+  ];
+}
+
+function getColorBadgeAttrs(colorVal) {
+  const s = String(colorVal || 'default').trim();
+  if (Object.prototype.hasOwnProperty.call(NAMED_COLOR_HEX, s)) {
+    return { cls: `wcat-${s}`, style: '', dotHex: NAMED_COLOR_HEX[s] };
+  }
+  if (isHexColor(s)) {
+    const hex = normalizeHexColor(s);
+    const [r, g, b] = hexToRgbTuple(hex);
+    // Darken bright colors slightly for sharp ink contrast on cream paper
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    const factor = lum > 0.65 ? 0.48 : (lum > 0.45 ? 0.62 : 0.78);
+    const tr = Math.max(0, Math.round(r * factor));
+    const tg = Math.max(0, Math.round(g * factor));
+    const tb = Math.max(0, Math.round(b * factor));
+    const style = `background-color:rgba(${r},${g},${b},0.14);color:rgb(${tr},${tg},${tb});border:1px solid rgba(${r},${g},${b},0.34);`;
+    return { cls: 'wcat-custom', style, dotHex: hex };
+  }
+  return { cls: 'wcat-default', style: '', dotHex: NAMED_COLOR_HEX.default };
+}
+
+function getCategoryBadgeAttrs(catList, catName) {
+  const found = (catList || []).find(c => c.name === catName);
+  return getColorBadgeAttrs(found ? found.color : 'default');
+}
+
+function formatBytesHuman(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 // Configurable Period Slots (1~8교시 + 야간 1~3교시, editable start/end in 24h HH:MM)
 const DEFAULT_PERIOD_SLOTS = [
@@ -186,7 +251,7 @@ function updateSyncIndicator() {
   if (syncMeta.pendingCount > 0 || syncMeta.status === 'syncing') {
     dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500';
     icon.classList.add('spin-sync');
-    btn.title = '구글 캘린더 · 노션 동기화 중...';
+    btn.title = '구글 드라이브 · 캘린더 동기화 중...';
   } else if (syncMeta.status === 'error') {
     dot.className = 'w-1.5 h-1.5 rounded-full bg-[#C85A53]';
     icon.classList.remove('spin-sync');
@@ -283,7 +348,7 @@ function syncAuxStateDebounced() {
 async function bootstrapFromServer(silent = false) {
   if (!isLiveMode()) return;
   try {
-    if (!silent) showToast('구글 캘린더 · 노션 데이터를 불러오는 중...');
+    if (!silent) showToast('구글 드라이브 · 캘린더 데이터를 불러오는 중...');
     const data = await callGasApi('bootstrap', {
       academicYear: CURRENT_ACADEMIC_YEAR,
     });
@@ -331,6 +396,7 @@ function applyBootstrapData(data) {
     ...n,
     tag: normalizeLifeTagName(n.tag),
     project: String(n.project || '').trim(),
+    photos: Array.isArray(n.photos) ? n.photos : (n.photoUrl ? [{ url: n.photoUrl, resolvedUrl: n.resolvedPhotoUrl || n.photoUrl }] : []),
   }));
 
   let auxLifeProjects = [];
@@ -365,13 +431,13 @@ function applyBootstrapData(data) {
     }
   }
 
-  // 일상 프로젝트 병합: 노션 [다이어리] 일상 기록 DB의 '프로젝트' 선택 속성을 기준 소스로 사용하되 드래그 순서(auxState) 유지
+  // 일상 프로젝트 병합: 구글 드라이브(life.json)의 프로젝트 목록을 기준 소스로 사용하되 드래그 순서(auxState) 유지
   const hasServerLifeProjects = Array.isArray(data.lifeProjects);
   const serverLifeProjects = hasServerLifeProjects ? normalizeLifeProjects(data.lifeProjects) : [];
-  state.lifeProjects = mergeLifeProjectsWithNotion(serverLifeProjects, auxLifeProjects, state.lifeNotes, hasServerLifeProjects);
+  state.lifeProjects = mergeLifeProjects(serverLifeProjects, auxLifeProjects, state.lifeNotes, hasServerLifeProjects);
   state.lifeNoteProjectMap = auxLifeMap;
 
-  // 노션 프로젝트명이 있는 기록을 기준으로 맵도 정합화 (구버전 auxState 매핑이 남아있고 노션이 비어있을 때만 보조 복원)
+  // 프로젝트명이 있는 기록을 기준으로 맵 정합화 (구버전 auxState 매핑이 남아있을 때 보조 복원)
   const auxProjNameById = new Map(auxLifeProjects.map(p => [p.id, p.name]));
   const currentProjByName = new Map(state.lifeProjects.map(p => [p.name, p]));
   state.lifeNotes.forEach(n => {
@@ -389,13 +455,13 @@ function applyBootstrapData(data) {
     }
   });
 
-  // 프로젝트(행사 + 기존 분류 통합) 병합: 노션 프로젝트 DB + 보조 저장소 + 노션 업무 '분류' 선택 속성
+  // 프로젝트(행사 + 기존 분류 통합) 병합: 드라이브 work.json 프로젝트 + 보조 저장소 + 업무 분류
   const serverProjects = Array.isArray(data.workProjects) ? data.workProjects : [];
   const auxProjects = (data.auxState && Array.isArray(data.auxState.workProjects)) ? data.auxState.workProjects : [];
   const notionCats = Array.isArray(data.workCategories) ? data.workCategories : [];
   state.workProjects = mergeUnifiedWorkProjects(serverProjects, auxProjects, notionCats);
 
-  // 과목 색상 병합 (보조 저장소 + 노션 '과목' 선택 속성 색상 동기화)
+  // 과목 색상 병합 (보조 저장소 + 드라이브 lesson.json 과목 색상 동기화)
   const mergedSubjectColors = { ...(state.subjectColors || {}) };
   if (data.auxState && data.auxState.subjectColors && typeof data.auxState.subjectColors === 'object') {
     Object.assign(mergedSubjectColors, data.auxState.subjectColors);
@@ -412,7 +478,7 @@ function applyBootstrapData(data) {
     state.selectedLifeNoteId = state.lifeNotes[0]?.id || null;
   }
 
-  // 연구 챕터(노션 [다이어리] 연구 DB + 보조 저장소 영역·템플릿·순서 병합)
+  // 연구 챕터(드라이브 research.json + 보조 저장소 영역·템플릿·색상·순서 병합)
   state.researchNotes = (Array.isArray(data.researchNotes) ? data.researchNotes : []).map(n => ({
     ...n,
     area: String(n.area || '').trim(),
@@ -423,7 +489,7 @@ function applyBootstrapData(data) {
   const auxResAreas = (data.auxState && Array.isArray(data.auxState.researchAreas))
     ? normalizeResearchAreas(data.auxState.researchAreas)
     : [];
-  state.researchAreas = mergeResearchAreasWithNotion(serverResAreas, auxResAreas, state.researchNotes, hasServerResAreas);
+  state.researchAreas = mergeResearchAreas(serverResAreas, auxResAreas, state.researchNotes, hasServerResAreas);
   if (!state.researchNotes.some(n => n.id === state.selectedResearchNoteId)) {
     state.selectedResearchNoteId = state.researchNotes[0]?.id || null;
   }
@@ -550,7 +616,7 @@ function getDefaultLessonLinks() {
   return [
     { id: 'lnk-1', name: '나이스(NEIS)', url: 'https://www.neis.go.kr' },
     { id: 'lnk-2', name: '구글 드라이브', url: 'https://drive.google.com' },
-    { id: 'lnk-3', name: '노션 허브', url: 'https://www.notion.so' },
+    { id: 'lnk-3', name: '구글 문서', url: 'https://docs.google.com' },
     { id: 'lnk-4', name: '수업 자료실', url: 'https://classroom.google.com' },
   ];
 }
@@ -559,8 +625,8 @@ function getDefaultWorkLinks() {
   return [
     { id: 'wlnk-1', name: '업무 드라이브', url: 'https://drive.google.com' },
     { id: 'wlnk-2', name: '기안서 양식', url: 'https://docs.google.com' },
-    { id: 'wlnk-3', name: '부서 매뉴얼', url: 'https://www.notion.so' },
-    { id: 'wlnk-4', name: '회의록 DB', url: 'https://www.notion.so' },
+    { id: 'wlnk-3', name: '구글 시트', url: 'https://sheets.google.com' },
+    { id: 'wlnk-4', name: '구글 캘린더', url: 'https://calendar.google.com' },
   ];
 }
 
@@ -612,7 +678,7 @@ function mergeUnifiedWorkProjects(serverProjects, auxProjects, notionCats) {
   (auxProjects || []).forEach(p => upsert(p, 1));
   (serverProjects || []).forEach(p => upsert(p, 2));
 
-  // 노션 '분류' 색상이 변경된 경우 최신 색상 반영
+  // 업무 분류 색상이 변경된 경우 최신 색상 반영
   (notionCats || []).forEach(c => {
     const found = byName.get(String(c.name || '').trim());
     if (found && c.color) found.color = c.color;
@@ -751,12 +817,12 @@ function getDemoState() {
     {
       id: 'demo-wt-1',
       category: '2026 교내 학술제 운영',
-      title: '구글 캘린더 · 노션 실제 연동 시작하기',
+      title: '구글 드라이브 · 캘린더 실시간 연동 시작하기',
       dueDate: TODAY_STR,
       status: '진행 중',
       syncCalendar: false,
       memo: '우측 하단 설정(⚙) 버튼에서 웹 앱 URL과 PIN을 입력하세요.',
-      specialNote: '연결 즉시 내 구글 캘린더 6종과 노션 DB 데이터가 자동으로 채워집니다.',
+      specialNote: '연결 즉시 내 구글 캘린더 7종과 구글 드라이브 JSON 데이터가 자동으로 불러와집니다.',
       nextYearNote: '크롬·엣지 주소창의 앱 설치 아이콘을 누르면 작업표시줄에 독립 프로그램처럼 고정됩니다.'
     },
     {
@@ -848,22 +914,22 @@ function normalizeLifeNoteProjectMap(mapObj) {
   return out;
 }
 
-function mergeLifeProjectsWithNotion(notionProjects, auxProjects, notes, hasServerLifeProjects) {
+function mergeLifeProjects(notionProjects, auxProjects, notes, hasServerLifeProjects) {
   const byName = new Map();
-  // 1) 노션 '프로젝트' 선택 속성이 최우선 기준
+  // 1) 드라이브 life.json 프로젝트 목록이 최우선 기준
   (notionProjects || []).forEach(p => {
     const name = String(p?.name || '').trim();
     if (!name) return;
     byName.set(name, { id: String(p.id || ('lp-' + name)), name });
   });
-  // 2) 노션 페이지의 '프로젝트' 값에 존재하지만 옵션에서 누락된 항목 보강
+  // 2) 일상 기록의 '프로젝트' 값에 존재하지만 목록에서 누락된 항목 보강
   (notes || []).forEach(n => {
     const pName = String(n?.project || '').trim();
     if (pName && !byName.has(pName)) {
       byName.set(pName, { id: 'lp-' + pName, name: pName });
     }
   });
-  // 3) 구버전 Code.gs(lifeProjects 미반환)이거나 노션에 아직 1건도 없을 때만 auxProjects 폴백
+  // 3) 구버전 Code.gs(lifeProjects 미반환)이거나 서버 목록이 아직 비어 있을 때만 auxProjects 폴백
   if (!hasServerLifeProjects || byName.size === 0) {
     (auxProjects || []).forEach(p => {
       const name = String(p?.name || '').trim();
@@ -921,12 +987,15 @@ function normalizeResearchAreas(list) {
     if (seen.has(name)) return;
     seen.add(name);
     const tpl = a?.template ? normalizeResearchTemplateName(a.template) : inferResearchTemplateFromAreaName(name);
-    out.push({ id, name, template: tpl });
+    const defaultCol = tpl === '도서' ? '#D97736' : '#2E8B7E';
+    const rawCol = String(a?.color || '').trim();
+    const color = (isHexColor(rawCol) || Object.prototype.hasOwnProperty.call(NAMED_COLOR_HEX, rawCol)) ? rawCol : defaultCol;
+    out.push({ id, name, template: tpl, color });
   });
   return out;
 }
 
-function mergeResearchAreasWithNotion(serverAreas, auxAreas, notes, hasServerAreas) {
+function mergeResearchAreas(serverAreas, auxAreas, notes, hasServerAreas) {
   const auxByName = new Map((auxAreas || []).map(a => [a.name, a]));
   const noteTplByArea = new Map();
   (notes || []).forEach(n => {
@@ -938,29 +1007,40 @@ function mergeResearchAreasWithNotion(serverAreas, auxAreas, notes, hasServerAre
 
   const byName = new Map();
   const resolveTpl = (name, srvTpl) => {
-    if (auxByName.has(name) && auxByName.get(name).template) return normalizeResearchTemplateName(auxByName.get(name).template);
     if (srvTpl) return normalizeResearchTemplateName(srvTpl);
+    if (auxByName.has(name) && auxByName.get(name).template) return normalizeResearchTemplateName(auxByName.get(name).template);
     if (noteTplByArea.has(name)) return noteTplByArea.get(name);
     return inferResearchTemplateFromAreaName(name);
+  };
+  const resolveColor = (name, srvColor, tpl) => {
+    const defaultCol = tpl === '도서' ? '#D97736' : '#2E8B7E';
+    if (srvColor && (isHexColor(srvColor) || Object.prototype.hasOwnProperty.call(NAMED_COLOR_HEX, srvColor))) return srvColor;
+    const auxCol = auxByName.get(name)?.color;
+    if (auxCol && (isHexColor(auxCol) || Object.prototype.hasOwnProperty.call(NAMED_COLOR_HEX, auxCol))) return auxCol;
+    return defaultCol;
   };
 
   (serverAreas || []).forEach(a => {
     const name = String(a?.name || '').trim();
     if (!name) return;
+    const tpl = resolveTpl(name, a.template);
     byName.set(name, {
       id: String(a.id || ('ra-' + name)),
       name,
-      template: resolveTpl(name, a.template),
+      template: tpl,
+      color: resolveColor(name, a.color, tpl),
     });
   });
 
   (notes || []).forEach(n => {
     const aName = String(n?.area || '').trim();
     if (aName && !byName.has(aName)) {
+      const tpl = resolveTpl(aName, n.template);
       byName.set(aName, {
         id: 'ra-' + aName,
         name: aName,
-        template: resolveTpl(aName, n.template),
+        template: tpl,
+        color: resolveColor(aName, '', tpl),
       });
     }
   });
@@ -969,10 +1049,12 @@ function mergeResearchAreasWithNotion(serverAreas, auxAreas, notes, hasServerAre
     (auxAreas || []).forEach(a => {
       const name = String(a?.name || '').trim();
       if (name && !byName.has(name)) {
+        const tpl = normalizeResearchTemplateName(a.template);
         byName.set(name, {
           id: String(a.id || ('ra-' + name)),
           name,
-          template: normalizeResearchTemplateName(a.template),
+          template: tpl,
+          color: resolveColor(name, a.color, tpl),
         });
       }
     });
@@ -1194,18 +1276,22 @@ function parseLessonTitle(rawTitle) {
   return { subject, className, isStudyHall, isExam, isFreePeriod, isDuty, isExcluded };
 }
 
-function subjectClass(cell, exactSubject = '', category = '') {
+function getSubjectCellAttrs(cell, exactSubject = '', category = '') {
   const parsed = parseLessonTitle(cell);
   const subjKey = (exactSubject || parsed.subject || '').trim();
   const customColor = subjKey && state.subjectColors ? state.subjectColors[subjKey] : '';
-  if (customColor) return `wcat-${customColor}`;
-  if (category === '근무' || parsed.isDuty) return 'subj-근무';
-  if (!cell) return 'subj-기타';
-  if (parsed.isFreePeriod) return 'subj-공강';
-  if (subjKey === '세계사') return 'subj-세계사';
-  if (subjKey === '통합사회') return 'subj-통합사회';
-  if (subjKey === '논술') return 'subj-논술';
-  return 'subj-기타';
+  if (customColor) return getColorBadgeAttrs(customColor);
+  if (category === '근무' || parsed.isDuty) return { cls: 'subj-근무', style: '' };
+  if (!cell) return { cls: 'subj-기타', style: '' };
+  if (parsed.isFreePeriod) return { cls: 'subj-공강', style: '' };
+  if (subjKey === '세계사') return { cls: 'subj-세계사', style: '' };
+  if (subjKey === '통합사회') return { cls: 'subj-통합사회', style: '' };
+  if (subjKey === '논술') return { cls: 'subj-논술', style: '' };
+  return { cls: 'subj-기타', style: '' };
+}
+
+function subjectClass(cell, exactSubject = '', category = '') {
+  return getSubjectCellAttrs(cell, exactSubject, category).cls;
 }
 
 function getCategoryBadgeClass(catList, catName) {
@@ -1787,13 +1873,13 @@ function deleteLinkModal(scope, linkId) {
 }
 
 // =========================================================================
-// 7. UNIFIED CATEGORY MANAGER MODAL (Synced with Notion 10 Colors)
+// 7. UNIFIED CATEGORY MANAGER MODAL (Free HEX Color + Drive JSON Sync)
 // =========================================================================
 const CATEGORY_CONFIG = {
   life: {
-    title: '일상 기록 분류 관리',
+    title: '일상 기록 분류 · 색상 관리',
     placeholder: '새 분류 이름 (예: 독서, 영화, 여행)...',
-    footerHint: '노션 일상 기록 DB의 선택 속성 색상과 실시간 동기화됩니다.',
+    footerHint: '구글 드라이브(life.json)에 자유 색상으로 저장됩니다.',
     itemLabel: '기록',
     listKey: 'lifeCategories',
     itemsKey: 'lifeNotes',
@@ -1803,14 +1889,14 @@ const CATEGORY_CONFIG = {
   }
 };
 
-function syncCategoriesToNotion(type) {
+function syncCategoriesToDrive(type) {
   if (!isLiveMode()) return;
   const cfg = CATEGORY_CONFIG[type];
   if (!cfg) return;
   scheduleDebouncedSync(`cats::${type}`, async () => {
     await callGasApi('updateCategoryOptions', {
       type,
-      categories: state[cfg.listKey].map(c => ({ name: c.name, color: c.color }))
+      categories: state[cfg.listKey].map(c => ({ id: c.id, name: c.name, color: c.color }))
     });
   }, 400);
 }
@@ -1821,38 +1907,46 @@ function openManageCategoriesModal(type) {
 
   const renderCatBody = () => {
     const categories = state[cfg.listKey];
-    document.getElementById('modal-subtitle').textContent = '노션(Notion) 선택 속성 색상과 동일하게 연결됩니다.';
+    document.getElementById('modal-subtitle').textContent = '프리셋 색상이나 컬러 피커로 원하는 색을 자유롭게 지정하세요.';
     document.getElementById('modal-title').textContent = cfg.title;
     document.getElementById('modal-body').innerHTML = `
-      <form onsubmit="addManagedCategory(event, '${type}')" class="flex gap-1.5 pb-3 border-b border-[#E5E0D5]">
-        <select id="new-cat-color" class="text-xs bg-white border border-[#E5E0D5] rounded-lg px-2 py-1.5">
-          ${NOTION_COLORS.map(c => `<option value="${c.id}">${c.label}</option>`).join('')}
-        </select>
+      <form onsubmit="addManagedCategory(event, '${type}')" class="flex items-center gap-1.5 pb-3 border-b border-[#E5E0D5]">
+        <input id="new-cat-color" type="color" value="#4A749C" title="새 분류 색상 자유 선택"
+          class="diary-color-input w-8 h-8 shrink-0" />
         <input id="new-cat-name" type="text" placeholder="${cfg.placeholder}" class="flex-1 text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1E2D5A]" />
         <button type="submit" class="px-3 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">추가</button>
       </form>
 
-      <div class="space-y-2 max-h-[260px] overflow-y-auto paper-scroll pr-1">
-        ${categories.map(c => `
-          <div class="flex items-center justify-between gap-2 p-2.5 bg-white border border-[#E5E0D5] rounded-lg">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="text-[11px] font-bold px-2 py-0.5 rounded wcat-${c.color}">${esc(c.name)}</span>
+      <div class="space-y-2 max-h-[280px] overflow-y-auto paper-scroll pr-1">
+        ${categories.map(c => {
+          const badge = getColorBadgeAttrs(c.color);
+          const hexVal = getColorDotHex(c.color);
+          return `
+            <div class="flex items-center justify-between gap-2 p-2.5 bg-white border border-[#E5E0D5] rounded-lg">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded ${badge.cls}" style="${badge.style}">${esc(c.name)}</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <input type="color" value="${hexVal}"
+                  onchange="changeManagedCategoryColor('${type}', '${escJs(c.id)}', this.value)"
+                  title="원하는 HEX 색상 직접 선택"
+                  class="diary-color-input w-6 h-6 shrink-0" />
+                <select onchange="changeManagedCategoryColor('${type}', '${escJs(c.id)}', this.value)" class="text-[11px] bg-[#F6F4EE] border border-[#E5E0D5] rounded px-1.5 py-0.5">
+                  ${isHexColor(c.color) && !COLOR_PRESETS.some(p => p.id.toUpperCase() === c.color.toUpperCase()) ? `<option value="${esc(c.color)}" selected>커스텀 (${esc(c.color)})</option>` : ''}
+                  ${COLOR_PRESETS.map(col => `<option value="${col.id}" ${String(c.color).toUpperCase() === String(col.id).toUpperCase() ? 'selected' : ''}>${col.label}</option>`).join('')}
+                </select>
+                ${categories.length > 1 ? `
+                  <button type="button" onclick="deleteManagedCategory('${type}', '${escJs(c.id)}')" class="text-[11px] text-[#C85A53] hover:bg-[#FCEAE8] px-2 py-0.5 rounded font-semibold cursor-pointer">삭제</button>
+                ` : ''}
+              </div>
             </div>
-            <div class="flex items-center gap-1.5">
-              <select onchange="changeManagedCategoryColor('${type}', '${escJs(c.id)}', this.value)" class="text-[11px] bg-[#F6F4EE] border border-[#E5E0D5] rounded px-1.5 py-0.5">
-                ${NOTION_COLORS.map(col => `<option value="${col.id}" ${c.color === col.id ? 'selected' : ''}>${col.label}</option>`).join('')}
-              </select>
-              ${categories.length > 1 ? `
-                <button type="button" onclick="deleteManagedCategory('${type}', '${escJs(c.id)}')" class="text-[11px] text-[#C85A53] hover:bg-[#FCEAE8] px-2 py-0.5 rounded font-semibold cursor-pointer">삭제</button>
-              ` : ''}
-            </div>
-          </div>
-        `).join('')}
+          `;
+        }).join('')}
       </div>
     `;
     document.getElementById('modal-footer').innerHTML = `
       <div class="flex items-center gap-2">
-        ${type === 'life' ? `<button type="button" onclick="resetLifeCategoriesToPreset()" class="px-2.5 py-1 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#F2EFE8] text-[11px] font-semibold text-[#1E2D5A] cursor-pointer">7분류(빨주노초파보분) 노션 반영</button>` : `<span class="text-[11px] text-[#8C867C]">${cfg.footerHint}</span>`}
+        ${type === 'life' ? `<button type="button" onclick="resetLifeCategoriesToPreset()" class="px-2.5 py-1 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#F2EFE8] text-[11px] font-semibold text-[#1E2D5A] cursor-pointer">기본 7분류 복원</button>` : `<span class="text-[11px] text-[#8C867C]">${cfg.footerHint}</span>`}
       </div>
       <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">완료</button>
     `;
@@ -1877,7 +1971,7 @@ function addManagedCategory(e, type) {
   state[cfg.listKey].push({ id: cfg.idPrefix + Date.now(), name, color });
   const nextCats = deepClone(state[cfg.listKey]);
   saveState(`분류 [${name}]가 추가됨`);
-  syncCategoriesToNotion(type);
+  syncCategoriesToDrive(type);
   renderAll();
   window._refreshActiveCatModal?.();
 
@@ -1886,13 +1980,13 @@ function addManagedCategory(e, type) {
     undo: () => {
       state[cfg.listKey] = deepClone(prevCats);
       saveState();
-      syncCategoriesToNotion(type);
+      syncCategoriesToDrive(type);
       renderAll();
     },
     redo: () => {
       state[cfg.listKey] = deepClone(nextCats);
       saveState();
-      syncCategoriesToNotion(type);
+      syncCategoriesToDrive(type);
       renderAll();
     },
   });
@@ -1906,7 +2000,7 @@ function changeManagedCategoryColor(type, catId, newColor) {
   cat.color = newColor;
   const nextCats = deepClone(state[cfg.listKey]);
   saveState();
-  syncCategoriesToNotion(type);
+  syncCategoriesToDrive(type);
   renderAll();
   window._refreshActiveCatModal?.();
 
@@ -1915,13 +2009,13 @@ function changeManagedCategoryColor(type, catId, newColor) {
     undo: () => {
       state[cfg.listKey] = deepClone(prevCats);
       saveState();
-      syncCategoriesToNotion(type);
+      syncCategoriesToDrive(type);
       renderAll();
     },
     redo: () => {
       state[cfg.listKey] = deepClone(nextCats);
       saveState();
-      syncCategoriesToNotion(type);
+      syncCategoriesToDrive(type);
       renderAll();
     },
   });
@@ -1946,7 +2040,7 @@ function deleteManagedCategory(type, catId) {
 
   const nextCats = deepClone(state[cfg.listKey]);
   saveState();
-  syncCategoriesToNotion(type);
+  syncCategoriesToDrive(type);
   renderAll();
   window._refreshActiveCatModal?.();
 
@@ -1960,7 +2054,7 @@ function deleteManagedCategory(type, catId) {
       });
       state[cfg.filterKey] = prevFilter;
       saveState();
-      syncCategoriesToNotion(type);
+      syncCategoriesToDrive(type);
       renderAll();
     },
     redo: () => {
@@ -1970,7 +2064,7 @@ function deleteManagedCategory(type, catId) {
       });
       if (state[cfg.filterKey] === target.name) state[cfg.filterKey] = '전체';
       saveState();
-      syncCategoriesToNotion(type);
+      syncCategoriesToDrive(type);
       renderAll();
     },
   });
@@ -1982,7 +2076,7 @@ function resetLifeCategoriesToPreset() {
   state.lifeCategories = getDefaultLifeCategories();
   const nextCats = deepClone(state.lifeCategories);
   saveState('일상 7개 분류(빨·주·노·초·파·보·분)가 적용되었습니다');
-  syncCategoriesToNotion('life');
+  syncCategoriesToDrive('life');
   renderAll();
   window._refreshActiveCatModal?.();
 
@@ -1991,25 +2085,25 @@ function resetLifeCategoriesToPreset() {
     undo: () => {
       state.lifeCategories = deepClone(prevCats);
       saveState();
-      syncCategoriesToNotion('life');
+      syncCategoriesToDrive('life');
       renderAll();
     },
     redo: () => {
       state.lifeCategories = deepClone(nextCats);
       saveState();
-      syncCategoriesToNotion('life');
+      syncCategoriesToDrive('life');
       renderAll();
     },
   });
 }
 
 // =========================================================================
-// 8. CONNECTION SETUP & PWA INSTALL MODAL
+// 8. CONNECTION SETUP, DRIVE STORAGE MONITOR & ONE-CLICK BACKUP MODAL
 // =========================================================================
 function openConnectionModal() {
   const connected = isLiveMode();
-  document.getElementById('modal-subtitle').textContent = 'Google Apps Script · Notion · Google Calendar';
-  document.getElementById('modal-title').textContent = '다이어리 실시간 연동 & 앱 설치';
+  document.getElementById('modal-subtitle').textContent = 'Google Drive JSON · Google Calendar · Apps Script';
+  document.getElementById('modal-title').textContent = '구글 드라이브 연동 · 백업 & 앱 설치';
 
   document.getElementById('modal-body').innerHTML = `
     <form id="conn-setup-form" onsubmit="submitConnectionSetup(event)" class="space-y-3">
@@ -2026,11 +2120,19 @@ function openConnectionModal() {
             placeholder="Code.gs에 설정한 PIN 입력"
             class="w-full text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 py-2 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]" />
         </div>
-        <div class="flex items-center justify-between gap-2 pt-1">
-          <button type="button" onclick="testConnectionFromModal()"
-            class="px-3 py-1.5 rounded-lg border border-[#E5E0D5] bg-[#F6F4EE] hover:bg-[#EAE6DC] text-xs font-semibold text-[#1E2D5A] cursor-pointer">
-            연결 테스트
-          </button>
+        <div class="flex items-center justify-between gap-2 pt-1 flex-wrap">
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="testConnectionFromModal()"
+              class="px-3 py-1.5 rounded-lg border border-[#E5E0D5] bg-[#F6F4EE] hover:bg-[#EAE6DC] text-xs font-semibold text-[#1E2D5A] cursor-pointer">
+              연결 · 용량 확인
+            </button>
+            ${connected ? `
+              <button type="button" id="btn-drive-backup" onclick="triggerDriveJsonBackup()"
+                class="px-3 py-1.5 rounded-lg border border-[#C6E0D0] bg-[#E7F2EC] hover:bg-[#D7EADD] text-xs font-semibold text-[#225438] cursor-pointer">
+                지금 백업
+              </button>
+            ` : ''}
+          </div>
           <button type="submit"
             class="px-4 py-1.5 rounded-lg bg-[#1E2D5A] hover:bg-[#152144] text-white text-xs font-semibold cursor-pointer">
             저장 후 동기화
@@ -2038,7 +2140,7 @@ function openConnectionModal() {
         </div>
       </div>
 
-      <div id="conn-test-result" class="hidden p-3 rounded-lg bg-[#F6F4EE] border border-[#E5E0D5] text-[11px] space-y-1"></div>
+      <div id="conn-test-result" class="hidden p-3 rounded-lg bg-[#F6F4EE] border border-[#E5E0D5] text-[11px] space-y-1.5"></div>
     </form>
 
     <div class="p-3 rounded-lg bg-[#EEF3FA]/70 border border-[#CFDDF4] space-y-1.5">
@@ -2052,7 +2154,7 @@ function openConnectionModal() {
     </div>
 
     <div class="flex items-center justify-between text-[11px] text-[#6B6760] pt-1">
-      <span>현재 모드: <strong class="${connected ? 'text-[#225438]' : 'text-[#8C4718]'}">${connected ? `실시간 연동 (${syncMeta.academicYear})` : '데모 미리보기'}</strong></span>
+      <span>현재 모드: <strong class="${connected ? 'text-[#225438]' : 'text-[#8C4718]'}">${connected ? `Google Drive JSON 연동 (${syncMeta.academicYear})` : '데모 미리보기'}</strong></span>
       ${connected ? `<button type="button" onclick="disconnectLiveMode()" class="text-[#C85A53] hover:underline font-semibold cursor-pointer">연결 해제</button>` : ''}
     </div>
   `;
@@ -2075,24 +2177,63 @@ async function testConnectionFromModal() {
   }
 
   box.classList.remove('hidden');
-  box.innerHTML = `<div class="text-[#6B6760]">서버 연결 상태를 확인하는 중...</div>`;
+  box.innerHTML = `<div class="text-[#6B6760]">구글 드라이브 JSON 및 캘린더 연결 상태를 확인하는 중...</div>`;
 
   try {
     const res = await callGasApi('ping', {}, { apiUrl, pin });
     const dbBadge = (ok, label) => `<span class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${ok ? 'wcat-green' : 'wcat-red'}">${ok ? '✓' : '✕'} ${label}</span>`;
     const calsHtml = (res.calendars || []).map(c => dbBadge(c.found, c.category)).join(' ');
+
+    let filesHtml = '';
+    if (Array.isArray(res.files) && res.files.length > 0) {
+      filesHtml = `
+        <div class="pt-1 space-y-1">
+          <div class="flex items-center justify-between text-[10.5px] text-[#4E4A43]">
+            <span>드라이브 JSON 저장소 (합계 <strong>${formatBytesHuman(res.totalBytes || 0)}</strong>)</span>
+            ${res.dataFolderUrl ? `<a href="${esc(res.dataFolderUrl)}" target="_blank" rel="noopener noreferrer" class="text-[#1E2D5A] font-bold hover:underline">폴더 열기 ↗</a>` : ''}
+          </div>
+          <div class="flex flex-wrap gap-1">
+            ${res.files.map(f => dbBadge(!f.error, `${f.name} · ${formatBytesHuman(f.sizeBytes)}`)).join('')}
+          </div>
+        </div>
+      `;
+    } else {
+      filesHtml = `
+        <div class="flex flex-wrap gap-1 pt-1">
+          ${dbBadge(res.hasLessonDb, 'lesson.json')}
+          ${dbBadge(res.hasResearchDb, 'research.json')}
+          ${dbBadge(res.hasWorkDb, 'work.json')}
+          ${dbBadge(res.hasLifeDb, 'life.json')}
+        </div>
+      `;
+    }
+
     box.innerHTML = `
       <div class="font-bold text-[#225438]">✅ 연결 성공! (${esc(res.academicYear || CURRENT_ACADEMIC_YEAR)})</div>
-      <div class="flex flex-wrap gap-1 pt-1">
-        ${dbBadge(res.hasLessonDb, '수업 DB')}
-        ${dbBadge(res.hasResearchDb, '연구 DB')}
-        ${dbBadge(res.hasWorkDb, '업무 DB')}
-        ${dbBadge(res.hasLifeDb, '일상 DB')}
-      </div>
+      ${filesHtml}
       <div class="flex flex-wrap gap-1 pt-1">${calsHtml}</div>
     `;
   } catch (err) {
     box.innerHTML = `<div class="font-bold text-[#A8322B]">❌ 연결 실패: ${esc(err.message)}</div>`;
+  }
+}
+
+async function triggerDriveJsonBackup() {
+  const btn = document.getElementById('btn-drive-backup');
+  const box = document.getElementById('conn-test-result');
+  if (btn) { btn.disabled = true; btn.textContent = '백업 중...'; }
+  try {
+    const res = await callGasApi('createBackup', {});
+    const p = res?.backupPath || '다이어리_데이터 > _백업';
+    showToast('드라이브 JSON 백업 완료');
+    if (box) {
+      box.classList.remove('hidden');
+      box.innerHTML = `<div class="font-bold text-[#225438]">✅ 스냅샷 백업 완료</div><div class="text-[#4E4A43] break-all">${esc(p)}</div>`;
+    }
+  } catch (err) {
+    showToast('백업 실패: ' + err.message, true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '지금 백업'; }
   }
 }
 

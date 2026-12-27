@@ -230,7 +230,7 @@ function renderLesson() {
                                     onclick="handleLessonSlotClick('${escJs(ev.id)}')"
                                     oncontextmenu="event.preventDefault(); openTimetableEventModal('${escJs(ev.id)}')"
                                     title="${esc((ev.startTime || '') + (ev.endTime ? '~' + ev.endTime : '') + ' ' + ev.title + (ev.description ? '\n' + ev.description : '') + '\n드래그: 이동 / 꾹 누르기(우클릭): 캘린더·색상 편집')}"
-                                    class="link-box-btn w-full flex-1 min-h-[32px] lg:min-h-0 px-0.5 py-0.5 rounded text-center cursor-grab active:cursor-grabbing hover:opacity-85 transition-all flex flex-col items-center justify-center gap-0 leading-tight ${subjectClass(ev.title, subjKey, ev.category)} ${isSlotSelected ? 'ring-2 ring-[#1E2D5A]' : ''}">
+                                    style="${getSubjectCellAttrs(ev.title, subjKey, ev.category).style}" class="link-box-btn w-full flex-1 min-h-[32px] lg:min-h-0 px-0.5 py-0.5 rounded text-center cursor-grab active:cursor-grabbing hover:opacity-85 transition-all flex flex-col items-center justify-center gap-0 leading-tight ${getSubjectCellAttrs(ev.title, subjKey, ev.category).cls} ${isSlotSelected ? 'ring-2 ring-[#1E2D5A]' : ''}">
                                     <div class="w-full font-bold line-clamp-2 break-words" style="font-size: 9.5pt; line-height: 1.12;">${esc(line1Title)}</div>
                                     ${line2Room ? `<div class="w-full font-medium opacity-90 truncate" style="font-size: 8.5pt; line-height: 1.1;">${esc(line2Room)}</div>` : ''}
                                     ${line3Session ? `<div class="w-full font-semibold opacity-85 truncate" style="font-size: 8.2pt; line-height: 1.08;">${esc(line3Session)}</div>` : ''}
@@ -625,7 +625,7 @@ function openTimetableEventModal(eventId) {
   const subjKey = meta.subject || (ev.title || '').split(/\s+/)[0] || '';
   const currentColor = (state.subjectColors && state.subjectColors[subjKey]) || '';
 
-  document.getElementById('modal-subtitle').textContent = '구글 캘린더 일정(시간·제목·메모) 편집 및 과목 색상(노션 연동)';
+  document.getElementById('modal-subtitle').textContent = '구글 캘린더 일정(시간·제목·메모) 편집 및 과목 자유 색상 설정';
   document.getElementById('modal-title').textContent = `${ev.title || '수업 일정'} 편집`;
 
   document.getElementById('modal-body').innerHTML = `
@@ -676,16 +676,27 @@ function openTimetableEventModal(eventId) {
 
     ${subjKey ? `
       <div class="space-y-2">
-        <div class="flex items-center justify-between">
-          <span class="text-[11px] font-bold text-[#6B6760]">[${esc(subjKey)}] 시간표 색상 (노션 과목 속성 연동)</span>
-          <button type="button" onclick="resetSubjectCustomColor('${escJs(subjKey)}')" class="text-[10.5px] font-semibold text-[#6B6760] hover:underline cursor-pointer">기본 초기화</button>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold text-[#6B6760]">[${esc(subjKey)}] 시간표 색상 (자유 선택)</span>
+          <div class="flex items-center gap-2">
+            <label class="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#1E2D5A] cursor-pointer">
+              <input type="color" value="${getColorDotHex(currentColor || 'green')}"
+                onchange="setSubjectCustomColor('${escJs(subjKey)}', this.value)"
+                title="원하는 HEX 색상 직접 선택"
+                class="diary-color-input w-6 h-6" />
+              <span>직접 선택</span>
+            </label>
+            <button type="button" onclick="resetSubjectCustomColor('${escJs(subjKey)}')" class="text-[10.5px] font-semibold text-[#6B6760] hover:underline cursor-pointer">기본 초기화</button>
+          </div>
         </div>
         <div class="grid grid-cols-5 gap-1.5">
-          ${NOTION_COLORS.map(c => {
-            const isActive = currentColor === c.id;
+          ${COLOR_PRESETS.map(c => {
+            const isActive = String(currentColor || '').toUpperCase() === String(c.id).toUpperCase();
+            const badge = getColorBadgeAttrs(c.id);
             return `
               <button type="button" onclick="setSubjectCustomColor('${escJs(subjKey)}', '${c.id}')"
-                class="px-2 py-1.5 rounded-lg text-[11px] font-bold text-center cursor-pointer transition-all wcat-${c.id} ${isActive ? 'ring-2 ring-[#1E2D5A]' : 'hover:opacity-85'}">
+                style="${badge.style}"
+                class="px-2 py-1.5 rounded-lg text-[11px] font-bold text-center cursor-pointer transition-all ${badge.cls} ${isActive ? 'ring-2 ring-[#1E2D5A]' : 'hover:opacity-85'}">
                 ${isActive ? '✓ ' : ''}${c.label}
               </button>
             `;
@@ -806,7 +817,7 @@ async function applySubjectColorChange(subjKey, colorId) {
     try {
       await callGasApi('syncLessonSubjectColor', { subject: subjKey, color: colorId || 'default' });
     } catch (err) {
-      showToast('노션 과목 색상 동기화 실패: ' + err.message, true);
+      showToast('드라이브 과목 색상 저장 실패: ' + err.message, true);
     }
   }
 }
@@ -892,7 +903,7 @@ function selectCurriculumSession(secNum) {
   renderAll();
 }
 
-async function pushLessonSessionToNotion(subj, secNum) {
+async function pushLessonSession(subj, secNum) {
   if (!isLiveMode()) return;
   const key = `${subj}::${secNum}`;
   const topic = (state.curriculumTopics[subj] && state.curriculumTopics[subj][secNum]) || '';
@@ -926,7 +937,7 @@ function updateCurriculumTopic(subj, secNum, val) {
     if (preview) preview.textContent = val;
   }
   saveState();
-  scheduleDebouncedSync(`lesson::${subj}::${secNum}`, () => pushLessonSessionToNotion(subj, secNum), 1000);
+  scheduleDebouncedSync(`lesson::${subj}::${secNum}`, () => pushLessonSession(subj, secNum), 1000);
 
   pushUndoEntry({
     label: `${subj} ${secNum}차시 진도 수정`,
@@ -936,14 +947,14 @@ function updateCurriculumTopic(subj, secNum, val) {
       state.curriculumTopics[subj][secNum] = prevVal;
       saveState();
       renderAll();
-      scheduleDebouncedSync(`lesson::${subj}::${secNum}`, () => pushLessonSessionToNotion(subj, secNum), 400);
+      scheduleDebouncedSync(`lesson::${subj}::${secNum}`, () => pushLessonSession(subj, secNum), 400);
     },
     redo: () => {
       if (!state.curriculumTopics[subj]) state.curriculumTopics[subj] = {};
       state.curriculumTopics[subj][secNum] = val;
       saveState();
       renderAll();
-      scheduleDebouncedSync(`lesson::${subj}::${secNum}`, () => pushLessonSessionToNotion(subj, secNum), 400);
+      scheduleDebouncedSync(`lesson::${subj}::${secNum}`, () => pushLessonSession(subj, secNum), 400);
     },
   });
 }
@@ -954,7 +965,7 @@ function updateSessionReflectionField(subj, secNum, field, val) {
   const prevVal = state.sessionReflections[key][field] || '';
   state.sessionReflections[key][field] = val;
   saveState();
-  scheduleDebouncedSync(`lesson::${key}`, () => pushLessonSessionToNotion(subj, secNum), 1200);
+  scheduleDebouncedSync(`lesson::${key}`, () => pushLessonSession(subj, secNum), 1200);
 
   pushUndoEntry({
     label: `${subj} ${secNum}차시 ${field === 'reflection' ? '수업 성찰' : '학생 반응'} 수정`,
@@ -964,14 +975,14 @@ function updateSessionReflectionField(subj, secNum, field, val) {
       state.sessionReflections[key][field] = prevVal;
       saveState();
       renderAll();
-      scheduleDebouncedSync(`lesson::${key}`, () => pushLessonSessionToNotion(subj, secNum), 400);
+      scheduleDebouncedSync(`lesson::${key}`, () => pushLessonSession(subj, secNum), 400);
     },
     redo: () => {
       if (!state.sessionReflections[key]) state.sessionReflections[key] = { reflection: '', studentReaction: '' };
       state.sessionReflections[key][field] = val;
       saveState();
       renderAll();
-      scheduleDebouncedSync(`lesson::${key}`, () => pushLessonSessionToNotion(subj, secNum), 400);
+      scheduleDebouncedSync(`lesson::${key}`, () => pushLessonSession(subj, secNum), 400);
     },
   });
 }
@@ -989,9 +1000,9 @@ async function saveToastSessionReflection(subj, secNum) {
   if (isLiveMode()) {
     try {
       if (debounceTimers[`lesson::${key}`]) clearTimeout(debounceTimers[`lesson::${key}`]);
-      await pushLessonSessionToNotion(subj, secNum);
+      await pushLessonSession(subj, secNum);
     } catch (err) {
-      showToast('노션 저장 실패: ' + err.message, true);
+      showToast('드라이브 저장 실패: ' + err.message, true);
     }
   }
 }

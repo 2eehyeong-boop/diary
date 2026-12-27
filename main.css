@@ -131,7 +131,7 @@ body {
 .subj-공강 { background-color: #F3F0E9; color: #7C776E; border: 1px dashed #D5CFC2; }
 .subj-기타 { background-color: #F3F0E9; color: #5E5A53; }
 
-/* Notion 10-Color Tag Palette */
+/* Named Tag Palette (Legacy + Custom HEX Compatible) */
 .wcat-default { background-color: #F4F3F0; color: #4E4A43; border: 1px solid #E2DFD7; }
 .wcat-gray { background-color: #ECEAE6; color: #4A4741; border: 1px solid #D8D4CC; }
 .wcat-brown { background-color: #F3EAE4; color: #6B4732; border: 1px solid #E2D1C6; }
@@ -175,3 +175,24 @@ body {
 .res-tpl-도서 { background-color: #FDEEE2; color: #8C4718; border: 1px solid #F2D3BA; }
 .res-area-active { background-color: #E7F6F3; border-color: #4D9E91; color: #174942; }
 .res-note-active { background-color: #EEF8F6; border-color: #4D9E91; }
+
+/* Free HEX Color Picker Badge Base */
+.wcat-custom {
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+input[type="color"].diary-color-input {
+  -webkit-appearance: none;
+  appearance: none;
+  padding: 0;
+  border: 1px solid #D8D3C8;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="color"].diary-color-input::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+input[type="color"].diary-color-input::-webkit-color-swatch {
+  border: none;
+  border-radius: 4px;
+}
