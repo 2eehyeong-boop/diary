@@ -1,20 +1,19 @@
 // =========================================================================
-// TAB 4: 일상 — 4단 프로젝트 중심 구성 (23% 주간 컨트롤 : 13% 프로젝트 : 31% 4열 아카이브 : 33% 7템플릿 전용 기록장)
+// TAB 4: 일상 — 4단 프로젝트 중심 구성 (22% 주간 컨트롤 : 13% 프로젝트 : 24% 3열 아카이브 : 41% 6템플릿 전용 기록장)
 // =========================================================================
 const FALLBACK_LIFE_TAG_MAP = {
+  '일상': '자유기록',
+  '일상 회고': '자유기록',
+  '일상회고': '자유기록',
   '독서·기록': '독서',
   '독서기록': '독서',
-  '일상 회고': '일상',
-  '일상회고': '일상',
-  '아이디어·스크랩': '탐구',
-  '아이디어스크랩': '탐구',
   '주간 결산': '주간결산',
 };
 
 function safeNormalizeLifeTag(tag) {
   if (typeof normalizeLifeTagName === 'function') return normalizeLifeTagName(tag);
   const raw = String(tag || '').trim();
-  if (!raw) return '일상';
+  if (!raw) return '자유기록';
   return FALLBACK_LIFE_TAG_MAP[raw] || raw;
 }
 
@@ -36,18 +35,16 @@ function safeNormalizeLifeNoteProjectMap(mapObj) {
 const CULTURE_GENRES = ['영화', '음악', '전시', '공연', '게임', '시리즈'];
 
 const LIFE_SCHEMAS = {
-  '탐구': {
+  '자유기록': {
     topRows: [
-      { type: 'hashtags', key: '키워드', label: '키워드', placeholder: '#키워드 입력 후 Enter' },
-      { type: 'textarea', key: '핵심 내용 정리', label: '핵심 내용 정리', placeholder: '핵심 내용을 2줄로 간결하게 정리...' },
+      { type: 'pair', key1: '장소', placeholder1: '장소', key2: '동행', placeholder2: '동행' },
+      { type: 'textarea', key: '오늘의 이야기', label: '오늘의 이야기', placeholder: '오늘의 핵심 이야기를 2줄로 요약...' },
     ],
     sections: [
-      { key: '탐구 목적·동기', label: '탐구 목적·동기', pct: 20, placeholder: '탐구를 시작하게 된 계기와 목적...' },
-      { key: '탐구 내용', label: '탐구 내용', pct: 60, placeholder: '자료 조사, 분석, 핵심 근거 및 내 생각을 정리하세요...' },
-      { key: '후속계획', label: '후속계획', pct: 20, placeholder: '이어서 알아볼 주제, 수업·활동 적용 계획...' },
+      { key: '자유기록', label: '자유기록', pct: 100, placeholder: '오늘의 일상, 감정, 기억하고 싶은 순간을 자유롭게 기록하세요...' },
     ],
-    primarySection: '탐구 내용',
-    summaryKey: '키워드',
+    primarySection: '자유기록',
+    summaryKey: '장소',
   },
   '독서': {
     topRows: [
@@ -60,17 +57,6 @@ const LIFE_SCHEMAS = {
     ],
     primarySection: '독서감상',
     summaryKey: '별점',
-  },
-  '일상': {
-    topRows: [
-      { type: 'pair', key1: '장소', placeholder1: '장소', key2: '동행', placeholder2: '동행' },
-      { type: 'textarea', key: '오늘의 이야기', label: '오늘의 이야기', placeholder: '오늘의 핵심 이야기를 2줄로 요약...' },
-    ],
-    sections: [
-      { key: '자유기록', label: '자유기록', pct: 100, placeholder: '오늘의 일상, 감정, 기억하고 싶은 순간을 자유롭게 기록하세요...' },
-    ],
-    primarySection: '자유기록',
-    summaryKey: '장소',
   },
   '여행': {
     topRows: [
@@ -133,7 +119,6 @@ const LIFE_KEY_ALIASES = {
 
 const ALL_KNOWN_LIFE_KEYS = new Set([
   ...Object.keys(LIFE_KEY_ALIASES),
-  '키워드', '핵심 내용 정리', '탐구 목적·동기', '탐구 내용', '후속계획',
   '저자/출판사', '별점', '핵심 요약', '목차', '독서감상',
   '장소', '동행', '오늘의 이야기', '자유기록',
   '여행지', '동선', '여행 준비', '여행 기록',
@@ -143,7 +128,7 @@ const ALL_KNOWN_LIFE_KEYS = new Set([
 ]);
 
 const SINGLE_LINE_LIFE_KEYS = new Set([
-  '키워드', '저자/출판사', '별점', '장소', '동행', '여행지', '장르', '아티스트', '한 줄 평', '금액', '만족도'
+  '저자/출판사', '별점', '장소', '동행', '여행지', '장르', '아티스트', '한 줄 평', '금액', '만족도'
 ]);
 
 const RATING_LIFE_KEYS = new Set(['별점', '만족도']);
@@ -157,7 +142,7 @@ let lifePhotoUploadingNoteId = null;
 
 function getLifeSchema(tag) {
   const norm = safeNormalizeLifeTag(tag);
-  return LIFE_SCHEMAS[norm] || LIFE_SCHEMAS['일상'];
+  return LIFE_SCHEMAS[norm] || LIFE_SCHEMAS['자유기록'];
 }
 
 function getSchemaOrderedKeys(tag) {
@@ -685,23 +670,21 @@ function renderLifestyle() {
     return true;
   });
 
-  let selectedNote = state.lifeNotes.find(n => n.id === state.selectedLifeNoteId) || null;
-  if (!selectedNote && filteredNotes.length > 0) {
-    selectedNote = filteredNotes[0];
-    state.selectedLifeNoteId = selectedNote.id;
-  } else if (!selectedNote && state.lifeNotes.length > 0) {
-    selectedNote = state.lifeNotes[0];
-    state.selectedLifeNoteId = selectedNote.id;
+  const selectedNote = state.selectedLifeNoteId
+    ? (state.lifeNotes.find(n => n.id === state.selectedLifeNoteId) || null)
+    : null;
+  if (state.selectedLifeNoteId && !selectedNote) {
+    state.selectedLifeNoteId = null;
   }
 
   const dailyLogs = safeNormalizeDailyLogs(state.dailyLogs);
   const todayDow = NOW_DATE.getDay();
 
   // =========================================================================
-  // COL 1 (23%): 주간 목표 / 주간 루틴 / 하루 기록(일~토 2줄) / 자유메모
+  // COL 1 (22%): 주간 목표 / 주간 루틴 / 하루 기록(일~토 전체 확장)
   // =========================================================================
   const col1 = `
-    <section class="w-full lg:w-[23%] lg:h-full p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
+    <section class="w-full lg:w-[22%] lg:h-full p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
       <!-- 1. 주간 목표 + 주간 결산 -->
       <div class="bg-white border border-[#E5E0D5] rounded-xl p-2 space-y-1.5 shrink-0">
         <div class="flex items-center justify-between">
@@ -777,13 +760,13 @@ function renderLifestyle() {
         </div>
       </div>
 
-      <!-- 3. 하루 기록 (일~토 각 2줄, 주간 결산 시 회고 연동) -->
-      <div class="flex-initial min-h-[175px] bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-col gap-1 overflow-hidden">
+      <!-- 3. 하루 기록 (일~토 세로 전체 확장 · 주간 결산 시 회고 연동) -->
+      <div class="flex-1 min-h-[260px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-col gap-1.5 overflow-hidden">
         <div class="flex items-center justify-between shrink-0">
           <h3 class="text-xs font-bold text-[#1E2D5A]">하루 기록</h3>
           <span class="text-[9.5px] text-[#99948B]">결산 시 회고 연동</span>
         </div>
-        <div data-scroll-key="life-daily-logs" class="flex-1 min-h-0 overflow-y-auto paper-scroll space-y-1 pr-0.5">
+        <div data-scroll-key="life-daily-logs" class="flex-1 min-h-0 overflow-y-auto paper-scroll flex flex-col gap-1 pr-0.5">
           ${days.map((d, dIdx) => {
             const isToday = dIdx === todayDow;
             const dayCls = isToday
@@ -794,26 +777,18 @@ function renderLifestyle() {
                   ? 'bg-[#E8EFFA] text-[#4A749C]'
                   : 'bg-[#F2EFE8] text-[#5E5A53]';
             return `
-              <div class="flex items-stretch gap-1.5 rounded-lg p-1 transition-colors ${isToday ? 'bg-[#FBF6E8] ring-1 ring-[#DFC78C]' : 'bg-[#FCFBF7] border border-[#EFECE4]'}">
+              <div class="flex-1 min-h-[48px] flex items-stretch gap-1.5 rounded-lg p-1 transition-colors ${isToday ? 'bg-[#FBF6E8] ring-1 ring-[#DFC78C]' : 'bg-[#FCFBF7] border border-[#EFECE4]'}">
                 <div class="w-5 shrink-0 flex flex-col items-center justify-center">
                   <span class="w-5 h-5 rounded-md text-[10px] font-bold flex items-center justify-center ${dayCls}">${d}</span>
                 </div>
-                <textarea id="life-daily-log-${dIdx}" rows="2"
+                <textarea id="life-daily-log-${dIdx}"
                   oninput="updateDailyLog(${dIdx}, this.value)"
                   placeholder="${d}요일 기록..."
-                  class="flex-1 min-w-0 resize-none text-[11px] leading-[1.35] bg-transparent text-[#2C2B28] placeholder-[#B5AFA5] py-0.5 px-1 rounded focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#1E2D5A]/30 paper-scroll">${esc(dailyLogs[dIdx] || '')}</textarea>
+                  class="flex-1 min-w-0 h-full resize-none text-[11px] leading-[1.4] bg-transparent text-[#2C2B28] placeholder-[#B5AFA5] py-0.5 px-1 rounded focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#1E2D5A]/30 paper-scroll">${esc(dailyLogs[dIdx] || '')}</textarea>
               </div>
             `;
           }).join('')}
         </div>
-      </div>
-
-      <!-- 4. 자유메모 -->
-      <div class="flex-1 min-h-[84px] bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-col overflow-hidden">
-        <textarea id="life-scratchpad-box"
-          oninput="updateStateText('lifeScratchpad', this.value)"
-          placeholder="떠오르는 생각, 장보기 메모, 읽고 싶은 책 등 무엇이든 자유롭게 적어두세요..."
-          class="flex-1 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(state.lifeScratchpad || '')}</textarea>
       </div>
     </section>
   `;
@@ -891,18 +866,18 @@ function renderLifestyle() {
   `;
 
   // =========================================================================
-  // COL 3 (31%): 선택된 프로젝트 아카이브 (7색 조회 버튼 제거 · 4열 3:4 카드 그리드)
+  // COL 3 (24%): 선택된 프로젝트 아카이브 (3열 3:4 카드 그리드)
   // =========================================================================
   const quickTargetTag = (lifeQuickAddTagOverride && lifeCats.some(c => c.name === lifeQuickAddTagOverride))
     ? lifeQuickAddTagOverride
-    : (lifeCats.some(c => c.name === '일상') ? '일상' : (lifeCats[0]?.name || '일상'));
+    : (lifeCats.some(c => c.name === '자유기록') ? '자유기록' : (lifeCats[0]?.name || '자유기록'));
   const quickTargetBadge = getCategoryBadgeAttrs(lifeCats, quickTargetTag);
   const archiveHeading = activeProject
     ? activeProject.name
     : (isUnassignedProj ? '미배정 기록' : '전체 기록');
 
   const col3Archive = `
-    <section class="w-full lg:w-[31%] lg:h-full p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
+    <section class="w-full lg:w-[24%] lg:h-full p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1.5 shrink-0">
         <h2 class="text-sm font-bold text-[#1E2D5A] truncate">${esc(archiveHeading)}</h2>
         <div class="flex items-center gap-1 shrink-0">
@@ -931,7 +906,7 @@ function renderLifestyle() {
       <div data-scroll-key="life-notes-grid" class="flex-1 min-h-[260px] lg:min-h-0 overflow-y-auto paper-scroll pr-0.5">
         ${filteredNotes.length === 0
           ? `<div class="p-6 text-center text-xs text-[#99948B] bg-white border border-[#E5E0D5] rounded-xl">선택한 프로젝트에 등록된 기록이 없습니다.</div>`
-          : `<div class="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+          : `<div class="grid grid-cols-3 gap-1.5">
               ${filteredNotes.map(n => {
                 const isSelected = selectedNote && selectedNote.id === n.id;
                 const notePhotos = getLifeNotePhotos(n);
@@ -990,11 +965,16 @@ function renderLifestyle() {
   `;
 
   // =========================================================================
-  // COL 4 (33%, Full Height): 1행 7색 템플릿 버튼 바 + 프로젝트 토글/날짜 + 6행 좌측 + 우측 대형 3:4 썸네일 + 하단 비율 분할
+  // COL 4 (41%, Full Height): 빈 상태(기본) / 좌측 6색 속성바+메타+필드 + 우측 최상단까지 확장된 3:4 사진 + 하단 본문
   // =========================================================================
   let col4Inner = '';
   if (!selectedNote) {
-    col4Inner = `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex items-center justify-center text-xs text-[#99948B]">가운데 아카이브에서 기록을 선택하거나 새 기록을 추가하면 전용 기록장이 열립니다.</div>`;
+    col4Inner = `
+      <div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex flex-col items-center justify-center text-center gap-1">
+        <div class="text-sm font-bold text-[#1E2D5A]">선택된 기록이 없습니다</div>
+        <div class="text-xs text-[#8C867C]">가운데 아카이브에서 기록을 선택하거나 새 기록을 추가하세요.</div>
+      </div>
+    `;
   } else {
     const noteTag = safeNormalizeLifeTag(selectedNote.tag);
     const schema = getLifeSchema(noteTag);
@@ -1007,26 +987,26 @@ function renderLifestyle() {
 
     col4Inner = `
       <div class="flex-1 min-h-[480px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 flex flex-col gap-2 overflow-hidden">
-        <!-- Dedicated 1-Row Always-Clickable 7-Template Bar -->
-        <div class="grid grid-cols-7 gap-1 shrink-0 pb-1.5 border-b border-[#EFECE4]">
-          ${lifeCats.map(c => {
-            const isCur = noteTag === c.name;
-            const cBadge = getColorBadgeAttrs(c.color);
-            return `
-              <button type="button" onclick="changeSelectedLifeNoteCategory('${escJs(selectedNote.id)}', '${escJs(c.name)}')"
-                title="[${esc(c.name)}] 기록장 양식으로 전환"
-                style="${cBadge.style}"
-                class="py-1 px-0.5 rounded-md text-[10px] text-center whitespace-nowrap truncate cursor-pointer transition-all ${cBadge.cls} ${isCur ? 'ring-2 ring-[#1E2D5A] font-extrabold shadow-xs' : 'font-semibold opacity-70 hover:opacity-100'}">
-                ${esc(c.name)}
-              </button>
-            `;
-          }).join('')}
-        </div>
-
-        <!-- TOP AREA: Left 6 Rows (flex-1) + Right Pure 3:4 Large Thumbnail (matches 6-row height) -->
+        <!-- TOP AREA: Left (6-Template Bar + 6 Rows) + Right Full-Height 3:4 Photo -->
         <div class="flex items-stretch gap-2.5 shrink-0">
-          <!-- Left 6 Rows (~224px on xl, ~212px on lg) -->
-          <div class="flex-1 min-w-0 h-[212px] xl:h-[224px] flex flex-col gap-1.5">
+          <!-- Left Block (~252px on lg, ~268px on xl) -->
+          <div class="flex-1 min-w-0 h-[252px] xl:h-[268px] flex flex-col gap-1.5">
+            <!-- Row 0: 6-Template Bar -->
+            <div class="grid grid-cols-6 gap-1 shrink-0 pb-1 border-b border-[#EFECE4]">
+              ${lifeCats.map(c => {
+                const isCur = noteTag === c.name;
+                const cBadge = getColorBadgeAttrs(c.color);
+                return `
+                  <button type="button" onclick="changeSelectedLifeNoteCategory('${escJs(selectedNote.id)}', '${escJs(c.name)}')"
+                    title="[${esc(c.name)}] 기록장 양식으로 전환"
+                    style="${cBadge.style}"
+                    class="py-1 px-0.5 rounded-md text-[10px] text-center whitespace-nowrap truncate cursor-pointer transition-all ${cBadge.cls} ${isCur ? 'ring-2 ring-[#1E2D5A] font-extrabold shadow-xs' : 'font-semibold opacity-70 hover:opacity-100'}">
+                    ${esc(c.name)}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
             <!-- Row 1: Project Selector (토글) + Date -->
             <div class="flex items-center gap-1.5 h-[28px] shrink-0">
               <select onchange="assignSelectedLifeNoteProject('${escJs(selectedNote.id)}', this.value)"
@@ -1075,7 +1055,7 @@ function renderLifestyle() {
             ondragover="handleLifePhotoDragOver(event)"
             ondragleave="handleLifePhotoDragLeave(event)"
             ondrop="handleLifePhotoDrop(event, '${escJs(selectedNote.id)}')"
-            class="h-[212px] xl:h-[224px] aspect-[3/4] shrink-0 rounded-xl overflow-hidden border border-[#E5E0D5] bg-[#FAF9F5] relative flex items-center justify-center group transition-all">
+            class="h-[252px] xl:h-[268px] aspect-[3/4] shrink-0 rounded-xl overflow-hidden border border-[#E5E0D5] bg-[#FAF9F5] relative flex items-center justify-center group transition-all">
             ${selectedDisplayImg ? `
               <div onclick="openLifePhotoLightbox('${escJs(selectedNote.id)}', ${activePhotoIdx})"
                 title="클릭하여 크게 보기 (드래그/Ctrl+V로 사진 추가)"
@@ -1157,7 +1137,7 @@ function renderLifestyle() {
   }
 
   const col4Editor = `
-    <section class="w-full lg:w-[33%] lg:h-full p-2.5 sm:p-3 flex flex-col lg:overflow-hidden min-w-0">
+    <section class="w-full lg:w-[41%] lg:h-full p-2.5 sm:p-3 flex flex-col lg:overflow-hidden min-w-0">
       ${col4Inner}
     </section>
   `;
@@ -1228,27 +1208,8 @@ function submitQuickLifeProject(e) {
 
 function selectLifeProject(projectId) {
   state.selectedLifeProjectId = projectId || '';
+  state.selectedLifeNoteId = null;
   if (typeof scrollResetKeys !== 'undefined') scrollResetKeys.add('life-notes-grid');
-
-  // Auto-select the first note matching the chosen project
-  const isUnassigned = state.selectedLifeProjectId === '__UNASSIGNED__';
-  const targetId = (!isUnassigned && state.selectedLifeProjectId) ? state.selectedLifeProjectId : '';
-  const matched = (state.lifeNotes || []).filter(n => {
-    const pid = getLifeNoteProjectId(n);
-    if (isUnassigned) {
-      if (pid) return false;
-    } else if (targetId) {
-      if (pid !== targetId) return false;
-    }
-    if (state.lifeMonthFilter && state.lifeMonthFilter !== '전체') {
-      if (!n.date || !n.date.startsWith(state.lifeMonthFilter)) return false;
-    }
-    return true;
-  });
-
-  if (matched.length > 0 && !matched.some(n => n.id === state.selectedLifeNoteId)) {
-    state.selectedLifeNoteId = matched[0].id;
-  }
   saveState();
   renderAll();
 }
@@ -1531,7 +1492,7 @@ function assignSelectedLifeNoteProject(noteId, nextProjectId) {
 function cycleQuickLifeTag() {
   const cats = state.lifeCategories || [];
   if (cats.length === 0) return;
-  const curName = lifeQuickAddTagOverride || (cats.some(c => c.name === '일상') ? '일상' : cats[0].name);
+  const curName = lifeQuickAddTagOverride || (cats.some(c => c.name === '자유기록') ? '자유기록' : cats[0].name);
   const idx = cats.findIndex(c => c.name === curName);
   const next = cats[(idx + 1) % cats.length];
   lifeQuickAddTagOverride = next.name;
@@ -1701,6 +1662,7 @@ function formatLifePriceField(id, fieldKey, inputEl) {
 // =========================================================================
 function setLifeMonthFilter(ym) {
   state.lifeMonthFilter = ym || '전체';
+  state.selectedLifeNoteId = null;
   if (typeof scrollResetKeys !== 'undefined') scrollResetKeys.add('life-notes-grid');
   renderAll();
 }
@@ -1924,7 +1886,7 @@ async function archiveWeeklySettlement() {
   const prevSelectedProjId = state.selectedLifeProjectId;
 
   if (!state.lifeCategories.some(c => c.name === '주간결산')) {
-    state.lifeCategories.push({ id: 'lc-7', name: '주간결산', color: 'pink' });
+    state.lifeCategories.push({ id: 'lc-6', name: '주간결산', color: '#7F55B2' });
   }
 
   // Ensure `${TODAY_YEAR} 주간결산` project exists
@@ -2117,7 +2079,7 @@ async function addQuickLifeNote(e) {
   const cats = state.lifeCategories || [];
   const tag = (lifeQuickAddTagOverride && cats.some(c => c.name === lifeQuickAddTagOverride))
     ? lifeQuickAddTagOverride
-    : (cats.some(c => c.name === '일상') ? '일상' : (cats[0]?.name || '일상'));
+    : (cats.some(c => c.name === '자유기록') ? '자유기록' : (cats[0]?.name || '자유기록'));
 
   const selProjId = typeof state.selectedLifeProjectId === 'string' ? state.selectedLifeProjectId : '';
   const assignProjObj = (selProjId && selProjId !== '__UNASSIGNED__')
@@ -2296,7 +2258,7 @@ async function deleteSelectedLifeNote(id) {
     state.lifeNotes = state.lifeNotes.filter(x => x.id !== currentRef.id);
     setLifeNoteProjectMapping(currentRef, '');
     if (state.selectedLifeNoteId === currentRef.id) {
-      state.selectedLifeNoteId = state.lifeNotes[0]?.id || null;
+      state.selectedLifeNoteId = null;
     }
     saveState();
     if (savedProjId) syncAuxStateDebounced();
@@ -2578,54 +2540,7 @@ function openLifePhotoLightbox(noteId, startIdx = 0) {
 }
 
 function compressLifePhotoFile(file, maxDim = 1280, quality = 0.82) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('이미지 파일을 읽지 못했습니다.'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('지원하지 않는 이미지 형식입니다.'));
-      img.onload = () => {
-        try {
-          let w = img.naturalWidth || img.width;
-          let h = img.naturalHeight || img.height;
-          if (!w || !h) throw new Error('이미지 크기를 확인할 수 없습니다.');
-
-          if (w > maxDim || h > maxDim) {
-            if (w >= h) {
-              h = Math.round((h * maxDim) / w);
-              w = maxDim;
-            } else {
-              w = Math.round((w * maxDim) / h);
-              h = maxDim;
-            }
-          }
-
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(0, 0, w, h);
-          ctx.drawImage(img, 0, 0, w, h);
-
-          const outMime = 'image/jpeg';
-          const dataUrl = canvas.toDataURL(outMime, quality);
-          const base64 = dataUrl.split(',')[1] || '';
-          const origBase = String(file.name || 'photo').replace(/\.[^.]+$/, '').replace(/[^\w가-힣\-_.]/g, '_').slice(0, 40) || 'photo';
-          resolve({
-            dataUrl,
-            base64,
-            mimeType: outMime,
-            fileName: `${origBase}.jpg`,
-          });
-        } catch (err) {
-          reject(err);
-        }
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  });
+  return compressImageFileToJpeg(file, maxDim, quality);
 }
 
 async function attachLifePhotoFiles(noteId, files) {

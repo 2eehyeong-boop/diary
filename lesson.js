@@ -218,6 +218,7 @@ function renderLesson() {
                                 const line2Room = meta.className || '';
                                 const line3Session = meta.session ? `${meta.session}차시` : '';
                                 const isSlotSelected = state.selectedLessonEventId === ev.id;
+                                const cellAttr = getSubjectCellAttrs(ev.title, subjKey, ev.category);
                                 return `
                                   <button type="button"
                                     draggable="true"
@@ -230,7 +231,7 @@ function renderLesson() {
                                     onclick="handleLessonSlotClick('${escJs(ev.id)}')"
                                     oncontextmenu="event.preventDefault(); openTimetableEventModal('${escJs(ev.id)}')"
                                     title="${esc((ev.startTime || '') + (ev.endTime ? '~' + ev.endTime : '') + ' ' + ev.title + (ev.description ? '\n' + ev.description : '') + '\n드래그: 이동 / 꾹 누르기(우클릭): 캘린더·색상 편집')}"
-                                    style="${getSubjectCellAttrs(ev.title, subjKey, ev.category).style}" class="link-box-btn w-full flex-1 min-h-[32px] lg:min-h-0 px-0.5 py-0.5 rounded text-center cursor-grab active:cursor-grabbing hover:opacity-85 transition-all flex flex-col items-center justify-center gap-0 leading-tight ${getSubjectCellAttrs(ev.title, subjKey, ev.category).cls} ${isSlotSelected ? 'ring-2 ring-[#1E2D5A]' : ''}">
+                                    style="${cellAttr.style}" class="link-box-btn w-full flex-1 min-h-[32px] lg:min-h-0 px-0.5 py-0.5 rounded text-center cursor-grab active:cursor-grabbing hover:opacity-85 transition-all flex flex-col items-center justify-center gap-0 leading-tight ${cellAttr.cls} ${isSlotSelected ? 'ring-2 ring-[#1E2D5A]' : ''}">
                                     <div class="w-full font-bold line-clamp-2 break-words" style="font-size: 9.5pt; line-height: 1.12;">${esc(line1Title)}</div>
                                     ${line2Room ? `<div class="w-full font-medium opacity-90 truncate" style="font-size: 8.5pt; line-height: 1.1;">${esc(line2Room)}</div>` : ''}
                                     ${line3Session ? `<div class="w-full font-semibold opacity-85 truncate" style="font-size: 8.2pt; line-height: 1.08;">${esc(line3Session)}</div>` : ''}
@@ -267,9 +268,23 @@ function renderLesson() {
     </section>
   `;
 
-  // COL 3 (40%, Full Height): Top 50% 전체 진도표 + Bottom 50% 좌/우 반분할 성찰 노트 (OR 공강·면학 메모장)
+  // COL 3 (40%, Full Height): 빈 상태(기본) / 전체 진도표 50% + 2열 성찰 50% / 공강·면학 메모장
   let col3Inner = '';
-  if (state.lessonRightMode === 'freePeriod') {
+  if (state.lessonRightMode === 'empty') {
+    col3Inner = `
+      <div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex flex-col items-center justify-center text-center gap-3">
+        <div class="space-y-1">
+          <div class="text-sm font-bold text-[#1E2D5A]">선택된 수업이 없습니다</div>
+          <div class="text-xs text-[#8C867C]">시간표에서 수업을 클릭하거나 아래에서 과목을 선택하세요.</div>
+        </div>
+        <select onchange="if (this.value) selectCurriculumSubject(this.value)"
+          class="text-xs font-bold bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-3 py-1.5 text-[#1E2D5A] focus:outline-none focus:border-[#1E2D5A] cursor-pointer">
+          <option value="" selected disabled>과목 선택해 진도표 열기...</option>
+          ${subjects.map(subj => `<option value="${esc(subj)}">${esc(subj)}</option>`).join('')}
+        </select>
+      </div>
+    `;
+  } else if (state.lessonRightMode === 'freePeriod') {
     col3Inner = `
       <div class="pb-2 border-b border-[#E5E0D5] flex items-center justify-between gap-2 shrink-0">
         <h2 class="text-base font-bold text-[#1E2D5A]">공강 · 면학 메모장</h2>
@@ -680,7 +695,7 @@ function openTimetableEventModal(eventId) {
           <span class="text-[11px] font-bold text-[#6B6760]">[${esc(subjKey)}] 시간표 색상 (자유 선택)</span>
           <div class="flex items-center gap-2">
             <label class="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#1E2D5A] cursor-pointer">
-              <input type="color" value="${getColorDotHex(currentColor || 'green')}"
+              <input type="color" value="${getColorDotHex(currentColor || '#377A48')}"
                 onchange="setSubjectCustomColor('${escJs(subjKey)}', this.value)"
                 title="원하는 HEX 색상 직접 선택"
                 class="diary-color-input w-6 h-6" />
@@ -691,7 +706,7 @@ function openTimetableEventModal(eventId) {
         </div>
         <div class="grid grid-cols-5 gap-1.5">
           ${COLOR_PRESETS.map(c => {
-            const isActive = String(currentColor || '').toUpperCase() === String(c.id).toUpperCase();
+            const isActive = Boolean(currentColor) && isSameColorVal(currentColor, c.id);
             const badge = getColorBadgeAttrs(c.id);
             return `
               <button type="button" onclick="setSubjectCustomColor('${escJs(subjKey)}', '${c.id}')"
@@ -1136,7 +1151,10 @@ async function deleteLessonSlotInline(eventId) {
 
   const applyLocalDelete = () => {
     state.events = state.events.filter(x => x.id !== currentRef.id);
-    if (state.selectedLessonEventId === currentRef.id) state.selectedLessonEventId = null;
+    if (state.selectedLessonEventId === currentRef.id) {
+      state.selectedLessonEventId = null;
+      state.lessonRightMode = 'empty';
+    }
     saveState();
     renderAll();
   };

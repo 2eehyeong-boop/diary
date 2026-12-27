@@ -53,55 +53,74 @@ const CATEGORY_TO_GCAL = {
 const WRITABLE_CAL_CATEGORIES = ['학사일정', '수업·면학', '근무', '업무', '개인'];
 const READONLY_CAL_CATEGORIES = ['공휴일', '생일'];
 
-// Harmonious Color Presets (Legacy Named Colors + Curated Paper-Friendly HEX + Free Picker)
+// Unified 15-Color Palette (3x5) & Single RGB Token Calculation Formula
+const DEFAULT_COLOR_HEX = '#7B766E';
+const CREAM_PAPER_RGB = [252, 251, 247];
+
 const NAMED_COLOR_HEX = {
-  default: '#99948B',
-  gray: '#7D7972',
-  brown: '#8D6147',
-  orange: '#D97736',
-  yellow: '#D4A738',
-  green: '#3A7856',
-  blue: '#4A749C',
-  purple: '#7C5DB8',
-  pink: '#C45374',
-  red: '#C85A53',
+  default: '#7B766E',
+  gray: '#7B766E',
+  brown: '#8A5E43',
+  orange: '#CF6A36',
+  yellow: '#C69524',
+  green: '#377A48',
+  blue: '#3872A8',
+  purple: '#7F55B2',
+  pink: '#C95880',
+  red: '#C44D4D',
+  olive: '#73803B',
+  mint: '#3F968A',
+  sky: '#4EA3C4',
+  slate: '#5A6B7C',
+  navy: '#253B6B',
+  indigo: '#5554A6',
 };
 
 const COLOR_PRESETS = [
-  { id: 'default', label: '기본', hex: '#99948B' },
-  { id: 'gray', label: '회색', hex: '#7D7972' },
-  { id: 'brown', label: '갈색', hex: '#8D6147' },
-  { id: 'orange', label: '주황', hex: '#D97736' },
-  { id: 'yellow', label: '노랑', hex: '#D4A738' },
-  { id: 'green', label: '초록', hex: '#3A7856' },
-  { id: 'blue', label: '파랑', hex: '#4A749C' },
-  { id: 'purple', label: '보라', hex: '#7C5DB8' },
-  { id: 'pink', label: '분홍', hex: '#C45374' },
-  { id: 'red', label: '빨강', hex: '#C85A53' },
-  { id: '#1E2D5A', label: '네이비', hex: '#1E2D5A' },
-  { id: '#2E8B7E', label: '민트', hex: '#2E8B7E' },
-  { id: '#5E7438', label: '올리브', hex: '#5E7438' },
-  { id: '#B85C43', label: '테라코타', hex: '#B85C43' },
-  { id: '#56657A', label: '슬레이트', hex: '#56657A' },
+  { id: '#C44D4D', label: '빨강', hex: '#C44D4D' },
+  { id: '#CF6A36', label: '주황', hex: '#CF6A36' },
+  { id: '#C69524', label: '노랑', hex: '#C69524' },
+  { id: '#8A5E43', label: '갈색', hex: '#8A5E43' },
+  { id: '#7B766E', label: '회색', hex: '#7B766E' },
+  { id: '#73803B', label: '올리브', hex: '#73803B' },
+  { id: '#377A48', label: '초록', hex: '#377A48' },
+  { id: '#3F968A', label: '민트', hex: '#3F968A' },
+  { id: '#4EA3C4', label: '하늘', hex: '#4EA3C4' },
+  { id: '#3872A8', label: '파랑', hex: '#3872A8' },
+  { id: '#5A6B7C', label: '슬레이트', hex: '#5A6B7C' },
+  { id: '#253B6B', label: '네이비', hex: '#253B6B' },
+  { id: '#5554A6', label: '인디고', hex: '#5554A6' },
+  { id: '#7F55B2', label: '보라', hex: '#7F55B2' },
+  { id: '#C95880', label: '핑크', hex: '#C95880' },
 ];
 
 function isHexColor(val) {
   return /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/.test(String(val || '').trim());
 }
 
-function normalizeHexColor(hex) {
+function normalizeHexColor(hex, fallback = DEFAULT_COLOR_HEX) {
   const s = String(hex || '').trim();
   if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toUpperCase();
   if (/^#[0-9a-fA-F]{3}$/.test(s)) {
     return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toUpperCase();
   }
-  return '#4A749C';
+  return fallback;
 }
 
-function getColorDotHex(colorVal) {
+function resolveColorHex(colorVal, fallback = DEFAULT_COLOR_HEX) {
   const s = String(colorVal || '').trim();
-  if (isHexColor(s)) return normalizeHexColor(s);
-  return NAMED_COLOR_HEX[s] || NAMED_COLOR_HEX.default;
+  if (!s) return fallback;
+  if (isHexColor(s)) return normalizeHexColor(s, fallback);
+  if (Object.prototype.hasOwnProperty.call(NAMED_COLOR_HEX, s)) return NAMED_COLOR_HEX[s];
+  return fallback;
+}
+
+function isSameColorVal(a, b) {
+  return resolveColorHex(a) === resolveColorHex(b);
+}
+
+function getColorDotHex(colorVal, fallback = DEFAULT_COLOR_HEX) {
+  return resolveColorHex(colorVal, fallback);
 }
 
 function hexToRgbTuple(hex) {
@@ -113,29 +132,124 @@ function hexToRgbTuple(hex) {
   ];
 }
 
-function getColorBadgeAttrs(colorVal) {
-  const s = String(colorVal || 'default').trim();
-  if (Object.prototype.hasOwnProperty.call(NAMED_COLOR_HEX, s)) {
-    return { cls: `wcat-${s}`, style: '', dotHex: NAMED_COLOR_HEX[s] };
+function rgbTupleToHex(rgb) {
+  return '#' + rgb.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
+function mixRgbTuples(rgbA, rgbB, weightA) {
+  return [
+    Math.round(rgbA[0] * weightA + rgbB[0] * (1 - weightA)),
+    Math.round(rgbA[1] * weightA + rgbB[1] * (1 - weightA)),
+    Math.round(rgbA[2] * weightA + rgbB[2] * (1 - weightA)),
+  ];
+}
+
+function getRelativeLuminance(rgb) {
+  const lin = (c) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+}
+
+function getContrastRatio(rgbA, rgbB) {
+  const l1 = getRelativeLuminance(rgbA);
+  const l2 = getRelativeLuminance(rgbB);
+  const hi = Math.max(l1, l2);
+  const lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const _colorTokenCache = {};
+function computeColorTokens(colorVal, fallback = DEFAULT_COLOR_HEX) {
+  const baseHex = resolveColorHex(colorVal, fallback);
+  if (_colorTokenCache[baseHex]) return _colorTokenCache[baseHex];
+  const rgb = hexToRgbTuple(baseHex);
+  const bgRgb = mixRgbTuples(rgb, CREAM_PAPER_RGB, 0.13);
+  const bgStrongRgb = mixRgbTuples(rgb, CREAM_PAPER_RGB, 0.21);
+  const borderRgb = mixRgbTuples(rgb, CREAM_PAPER_RGB, 0.35);
+  const borderStrongRgb = mixRgbTuples(rgb, CREAM_PAPER_RGB, 0.56);
+
+  let textRgb = rgb;
+  for (let step = 1; step <= 20; step++) {
+    if (getContrastRatio(textRgb, bgRgb) >= 5.4) break;
+    const f = Math.max(0.15, 1 - step * 0.045);
+    textRgb = [Math.round(rgb[0] * f), Math.round(rgb[1] * f), Math.round(rgb[2] * f)];
   }
-  if (isHexColor(s)) {
-    const hex = normalizeHexColor(s);
-    const [r, g, b] = hexToRgbTuple(hex);
-    // Darken bright colors slightly for sharp ink contrast on cream paper
-    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    const factor = lum > 0.65 ? 0.48 : (lum > 0.45 ? 0.62 : 0.78);
-    const tr = Math.max(0, Math.round(r * factor));
-    const tg = Math.max(0, Math.round(g * factor));
-    const tb = Math.max(0, Math.round(b * factor));
-    const style = `background-color:rgba(${r},${g},${b},0.14);color:rgb(${tr},${tg},${tb});border:1px solid rgba(${r},${g},${b},0.34);`;
-    return { cls: 'wcat-custom', style, dotHex: hex };
-  }
-  return { cls: 'wcat-default', style: '', dotHex: NAMED_COLOR_HEX.default };
+
+  const tokens = {
+    base: baseHex,
+    bg: rgbTupleToHex(bgRgb),
+    bgStrong: rgbTupleToHex(bgStrongRgb),
+    border: rgbTupleToHex(borderRgb),
+    borderStrong: rgbTupleToHex(borderStrongRgb),
+    text: rgbTupleToHex(textRgb),
+  };
+  _colorTokenCache[baseHex] = tokens;
+  return tokens;
+}
+
+function getColorBadgeAttrs(colorVal, fallback = DEFAULT_COLOR_HEX) {
+  const tk = computeColorTokens(colorVal, fallback);
+  const style = `background-color:${tk.bg};color:${tk.text};border:1px solid ${tk.border};`;
+  return { cls: 'wcat-custom', style, dotHex: tk.base, tokens: tk };
 }
 
 function getCategoryBadgeAttrs(catList, catName) {
   const found = (catList || []).find(c => c.name === catName);
-  return getColorBadgeAttrs(found ? found.color : 'default');
+  return getColorBadgeAttrs(found ? found.color : DEFAULT_COLOR_HEX);
+}
+
+// Shared JPEG image compression helper for Lifestyle & Research photo uploads
+function compressImageFileToJpeg(file, maxDim = 1280, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('이미지 파일을 읽지 못했습니다.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('지원하지 않는 이미지 형식입니다.'));
+      img.onload = () => {
+        try {
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (!w || !h) throw new Error('이미지 크기를 확인할 수 없습니다.');
+
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+
+          const outMime = 'image/jpeg';
+          const dataUrl = canvas.toDataURL(outMime, quality);
+          const base64 = dataUrl.split(',')[1] || '';
+          const origBase = String(file.name || 'photo').replace(/\.[^.]+$/, '').replace(/[^\w가-힣\-_.]/g, '_').slice(0, 40) || 'photo';
+          resolve({
+            dataUrl,
+            base64,
+            mimeType: outMime,
+            fileName: `${origBase}.jpg`,
+          });
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 function formatBytesHuman(bytes) {
@@ -392,12 +506,14 @@ function applyBootstrapData(data) {
   });
 
   state.lifeCategories = mergeLifeCategoriesWithPresets(data.lifeCategories);
-  state.lifeNotes = (Array.isArray(data.lifeNotes) ? data.lifeNotes : []).map(n => ({
-    ...n,
-    tag: normalizeLifeTagName(n.tag),
-    project: String(n.project || '').trim(),
-    photos: Array.isArray(n.photos) ? n.photos : (n.photoUrl ? [{ url: n.photoUrl, resolvedUrl: n.resolvedPhotoUrl || n.photoUrl }] : []),
-  }));
+  state.lifeNotes = (Array.isArray(data.lifeNotes) ? data.lifeNotes : [])
+    .filter(n => !isRemovedLifeTag(n?.tag))
+    .map(n => ({
+      ...n,
+      tag: normalizeLifeTagName(n.tag),
+      project: String(n.project || '').trim(),
+      photos: Array.isArray(n.photos) ? n.photos : (n.photoUrl ? [{ url: n.photoUrl, resolvedUrl: n.resolvedPhotoUrl || n.photoUrl }] : []),
+    }));
 
   let auxLifeProjects = [];
   let auxLifeMap = {};
@@ -458,8 +574,8 @@ function applyBootstrapData(data) {
   // 프로젝트(행사 + 기존 분류 통합) 병합: 드라이브 work.json 프로젝트 + 보조 저장소 + 업무 분류
   const serverProjects = Array.isArray(data.workProjects) ? data.workProjects : [];
   const auxProjects = (data.auxState && Array.isArray(data.auxState.workProjects)) ? data.auxState.workProjects : [];
-  const notionCats = Array.isArray(data.workCategories) ? data.workCategories : [];
-  state.workProjects = mergeUnifiedWorkProjects(serverProjects, auxProjects, notionCats);
+  const driveWorkCats = Array.isArray(data.workCategories) ? data.workCategories : [];
+  state.workProjects = mergeUnifiedWorkProjects(serverProjects, auxProjects, driveWorkCats);
 
   // 과목 색상 병합 (보조 저장소 + 드라이브 lesson.json 과목 색상 동기화)
   const mergedSubjectColors = { ...(state.subjectColors || {}) };
@@ -471,11 +587,11 @@ function applyBootstrapData(data) {
   }
   state.subjectColors = mergedSubjectColors;
 
-  if (!state.workTasks.some(t => t.id === state.selectedWorkTaskId)) {
-    state.selectedWorkTaskId = state.workTasks[0]?.id || null;
+  if (state.selectedWorkTaskId && !state.workTasks.some(t => t.id === state.selectedWorkTaskId)) {
+    state.selectedWorkTaskId = null;
   }
-  if (!state.lifeNotes.some(n => n.id === state.selectedLifeNoteId)) {
-    state.selectedLifeNoteId = state.lifeNotes[0]?.id || null;
+  if (state.selectedLifeNoteId && !state.lifeNotes.some(n => n.id === state.selectedLifeNoteId)) {
+    state.selectedLifeNoteId = null;
   }
 
   // 연구 챕터(드라이브 research.json + 보조 저장소 영역·템플릿·색상·순서 병합)
@@ -483,6 +599,7 @@ function applyBootstrapData(data) {
     ...n,
     area: String(n.area || '').trim(),
     template: normalizeResearchTemplateName(n.template),
+    photos: Array.isArray(n.photos) ? n.photos : [],
   }));
   const hasServerResAreas = Array.isArray(data.researchAreas);
   const serverResAreas = hasServerResAreas ? normalizeResearchAreas(data.researchAreas) : [];
@@ -490,8 +607,8 @@ function applyBootstrapData(data) {
     ? normalizeResearchAreas(data.auxState.researchAreas)
     : [];
   state.researchAreas = mergeResearchAreas(serverResAreas, auxResAreas, state.researchNotes, hasServerResAreas);
-  if (!state.researchNotes.some(n => n.id === state.selectedResearchNoteId)) {
-    state.selectedResearchNoteId = state.researchNotes[0]?.id || null;
+  if (state.selectedResearchNoteId && !state.researchNotes.some(n => n.id === state.selectedResearchNoteId)) {
+    state.selectedResearchNoteId = null;
   }
 
   const subjects = getAllAvailableSubjects();
@@ -547,39 +664,43 @@ async function manualCloudSync() {
 // =========================================================================
 function getDefaultWorkCategories() {
   return [
-    { id: 'wc-1', name: '방과후(토요)', color: 'gray' },
-    { id: 'wc-2', name: '방과후(평일)', color: 'yellow' },
-    { id: 'wc-3', name: '기초', color: 'green' },
-    { id: 'wc-4', name: '확대강사', color: 'blue' },
-    { id: 'wc-5', name: '기타', color: 'pink' },
+    { id: 'wc-1', name: '방과후(토요)', color: '#7B766E' },
+    { id: 'wc-2', name: '방과후(평일)', color: '#C69524' },
+    { id: 'wc-3', name: '기초', color: '#377A48' },
+    { id: 'wc-4', name: '확대강사', color: '#3872A8' },
+    { id: 'wc-5', name: '기타', color: '#C95880' },
   ];
 }
 
+const REMOVED_LIFE_TAGS = new Set(['탐구', '아이디어·스크랩', '아이디어스크랩']);
+
 const LEGACY_LIFE_TAG_MAP = {
+  '일상': '자유기록',
+  '일상 회고': '자유기록',
+  '일상회고': '자유기록',
   '독서·기록': '독서',
   '독서기록': '독서',
-  '일상 회고': '일상',
-  '일상회고': '일상',
-  '아이디어·스크랩': '탐구',
-  '아이디어스크랩': '탐구',
   '주간 결산': '주간결산',
 };
 
+function isRemovedLifeTag(tag) {
+  return REMOVED_LIFE_TAGS.has(String(tag || '').trim());
+}
+
 function normalizeLifeTagName(tag) {
   const raw = String(tag || '').trim();
-  if (!raw) return '일상';
+  if (!raw) return '자유기록';
   return LEGACY_LIFE_TAG_MAP[raw] || raw;
 }
 
 function getDefaultLifeCategories() {
   return [
-    { id: 'lc-1', name: '탐구', color: 'red' },
-    { id: 'lc-2', name: '독서', color: 'orange' },
-    { id: 'lc-3', name: '일상', color: 'yellow' },
-    { id: 'lc-4', name: '여행', color: 'green' },
-    { id: 'lc-5', name: '문화', color: 'blue' },
-    { id: 'lc-6', name: '소비', color: 'purple' },
-    { id: 'lc-7', name: '주간결산', color: 'pink' },
+    { id: 'lc-1', name: '자유기록', color: '#C44D4D' },
+    { id: 'lc-2', name: '독서', color: '#CF6A36' },
+    { id: 'lc-3', name: '문화', color: '#C69524' },
+    { id: 'lc-4', name: '여행', color: '#377A48' },
+    { id: 'lc-5', name: '소비', color: '#3872A8' },
+    { id: 'lc-6', name: '주간결산', color: '#7F55B2' },
   ];
 }
 
@@ -588,18 +709,20 @@ function mergeLifeCategoriesWithPresets(rawCats) {
   const rawList = Array.isArray(rawCats) ? rawCats : [];
   const rawByName = new Map();
   rawList.forEach(c => {
+    if (isRemovedLifeTag(c?.name)) return;
     const mappedName = normalizeLifeTagName(c?.name);
     if (mappedName && !rawByName.has(mappedName)) {
-      rawByName.set(mappedName, { id: c.id || ('lc-' + mappedName), name: mappedName, color: c.color || 'default' });
+      rawByName.set(mappedName, { id: c.id || ('lc-' + mappedName), name: mappedName, color: c.color || DEFAULT_COLOR_HEX });
     }
   });
 
   const merged = presets.map(p => {
     const existing = rawByName.get(p.name);
+    const keepColor = (existing && isHexColor(existing.color)) ? normalizeHexColor(existing.color) : p.color;
     return {
       id: existing?.id || p.id,
       name: p.name,
-      color: p.color,
+      color: keepColor,
     };
   });
 
@@ -646,7 +769,7 @@ function getDefaultWorkProjects() {
   }));
 }
 
-function mergeUnifiedWorkProjects(serverProjects, auxProjects, notionCats) {
+function mergeUnifiedWorkProjects(serverProjects, auxProjects, driveWorkCats) {
   const byName = new Map();
   const upsert = (item, priority = 0) => {
     const name = String(item?.name || '').trim();
@@ -674,12 +797,12 @@ function mergeUnifiedWorkProjects(serverProjects, auxProjects, notionCats) {
     }
   };
 
-  (notionCats || []).forEach(c => upsert({ id: 'wp-' + (c.id || c.name), name: c.name, color: c.color }, 0));
+  (driveWorkCats || []).forEach(c => upsert({ id: 'wp-' + (c.id || c.name), name: c.name, color: c.color }, 0));
   (auxProjects || []).forEach(p => upsert(p, 1));
   (serverProjects || []).forEach(p => upsert(p, 2));
 
   // 업무 분류 색상이 변경된 경우 최신 색상 반영
-  (notionCats || []).forEach(c => {
+  (driveWorkCats || []).forEach(c => {
     const found = byName.get(String(c.name || '').trim());
     if (found && c.color) found.color = c.color;
   });
@@ -706,9 +829,9 @@ function mergeUnifiedWorkProjects(serverProjects, auxProjects, notionCats) {
 
 function getDefaultSubjectColors() {
   return {
-    '세계사': 'green',
-    '통합사회': 'blue',
-    '논술': 'purple',
+    '세계사': '#377A48',
+    '통합사회': '#3872A8',
+    '논술': '#7F55B2',
   };
 }
 
@@ -725,7 +848,7 @@ function getEmptyLiveState() {
     selectedCurriculumSubject: '논술',
     selectedSessionNum: 1,
     selectedLessonEventId: null,
-    lessonRightMode: 'curriculum',
+    lessonRightMode: 'empty',
     freePeriodMemo: '',
     lessonScratchpad: '',
     lessonLinks: getDefaultLessonLinks(),
@@ -848,15 +971,16 @@ function getDemoState() {
       nextYearNote: ''
     }
   ];
-  base.selectedWorkTaskId = 'demo-wt-1';
+  base.selectedWorkTaskId = null;
   base.weeklyGoalTags = [{ id: 'dwg1', text: '다이어리 실제 연동 완료하기' }];
   base.lifeProjects = [
     { id: 'lp-demo-1', name: '겨울 러닝' },
     { id: 'lp-demo-2', name: `${TODAY_YEAR} 맛집탐방` },
   ];
   base.researchAreas = [
-    { id: 'ra-demo-1', name: '세계사_수업설계', template: '수업설계' },
-    { id: 'ra-demo-2', name: '세계사_도서', template: '도서' },
+    { id: 'ra-demo-1', name: '세계사_수업설계', template: '수업설계', color: '#7B766E' },
+    { id: 'ra-demo-2', name: '세계사_도서', template: '도서', color: '#7B766E' },
+    { id: 'ra-demo-3', name: '교과_탐구', template: '탐구', color: '#7B766E' },
   ];
   base.researchNotes = [
     {
@@ -865,6 +989,7 @@ function getDemoState() {
       area: '세계사_수업설계',
       template: '수업설계',
       title: '냉전 체제의 형성과 변화',
+      photos: [],
       body: '[대단원] 현대 세계의 전개와 과제\n\n[성취기준]\n[12세사05-01] 제2차 세계 대전 이후 냉전 체제의 형성과 전개 과정을 파악하고, 탈냉전 이후 세계 질서의 변화를 탐구한다.\n\n[성취기준 해설 및 고려사항]\n• 미국과 소련 중심의 진영 대립뿐 아니라 제3세계의 비동맹 운동을 균형 있게 다룬다.\n\n[학습목표]\n1. 냉전 체제가 형성된 배경과 주요 사건을 인과적으로 설명할 수 있다.\n2. 제3세계의 등장과 데탕트가 국제 질서에 미친 영향을 분석할 수 있다.\n\n[교과서 활동]\n• 교과서별 사료(마셜 플랜 vs 코민포름) 비교 분석 활동\n\n[교과서 자료]\n• 냉전 시기 유럽 세력권 지도 및 트루먼 독트린 발췌문\n\n[키워드] #냉전 체제 #트루먼 독트린 #반둥 회의 #데탕트\n\n[학습내용]\n• 제2차 세계 대전 이후 미·소 양극 체제 형성 과정과 제3세계 비동맹 운동의 전개\n\n[관련자료]\n• 1955년 반둥 회의 평화 10원칙 원문 발췌\n\n[발문]\n• 왜 신생 독립국들은 미국과 소련 어느 쪽에도 속하지 않으려 했을까?',
     },
     {
@@ -873,10 +998,39 @@ function getDemoState() {
       area: '세계사_도서',
       template: '도서',
       title: '돈의 흐름으로 읽는 세계사',
-      body: '[저자/출판사] 홍익희 / 한스미디어\n[별점] ★★★★☆ (4점)\n\n[핵심 요약]\n화폐와 금융의 이동 경로를 중심으로 제국의 흥망과 근대 자본주의 형성 과정을 풀어낸 경제사 입문서.\n\n[목차]\n1부 고대 화폐의 탄생\n2부 대항해시대와 은의 세계화\n3부 근대 금융 제국의 등장\n\n[독서감상]\n스페인 은이 명나라의 일조편법으로 이어지는 대목이 학생들에게 세계사의 연결성을 보여주기에 매우 효과적이다.\n\n[교과연계]\n• 세계사 [신항로 개척과 교역망 확대] 단원 도입 자료로 활용\n• 포토시 은광과 동아시아 은 유입 경로 지도 탐구 활동 설계',
+      photos: [],
+      fields: {
+        '저자': '홍익희',
+        '출판사': '한스미디어',
+        '출간일': '2026-12-25',
+        '별점': '4',
+        '키워드': '#세계사 #화폐 #금융',
+        '핵심요약': '화폐와 금융의 이동 경로를 중심으로 제국의 흥망과 근대 자본주의 형성 과정을 풀어낸 경제사 입문서.',
+        '목차': '1부 고대 화폐의 탄생\n2부 대항해시대와 은의 세계화\n3부 근대 금융 제국의 등장',
+        '읽은 이유': '세계사 신항로 개척 단원 수업 도입 자료를 찾기 위해 읽음.',
+        '독서감상1': '스페인 은이 명나라의 일조편법으로 이어지는 대목이 학생들에게 세계사의 연결성을 보여주기에 매우 효과적이다.',
+        '독서감상2': '포토시 은광과 동아시아 은 유입 경로 지도 탐구 활동으로 재구성해 볼 수 있겠다.',
+      },
+      body: '',
+    },
+    {
+      id: 'rn-demo-3',
+      date: TODAY_STR,
+      area: '교과_탐구',
+      template: '탐구',
+      title: '대중음악으로 읽는 냉전기 미국 사회',
+      photos: [null, null, null],
+      fields: {
+        '키워드': '#대중음악 #냉전 #미국사',
+        '탐구동기': '학생들이 역사적 맥락을 음악 가사와 연결해 탐구할 수 있는 주제 발굴.',
+        '출처': '대중음악 히치하이킹 하기, 팝 경제를 노래하다',
+        '탐구내용': '1960~70년대 반전·민권 운동과 소울·포크 음악의 상호작용 정리.',
+        '후속계획': '세계사 현대사 단원 4차시 프로젝트 활동지로 제작.',
+      },
+      body: '',
     }
   ];
-  base.selectedResearchNoteId = 'rn-demo-1';
+  base.selectedResearchNoteId = null;
   return base;
 }
 
@@ -914,10 +1068,10 @@ function normalizeLifeNoteProjectMap(mapObj) {
   return out;
 }
 
-function mergeLifeProjects(notionProjects, auxProjects, notes, hasServerLifeProjects) {
+function mergeLifeProjects(serverProjects, auxProjects, notes, hasServerLifeProjects) {
   const byName = new Map();
   // 1) 드라이브 life.json 프로젝트 목록이 최우선 기준
-  (notionProjects || []).forEach(p => {
+  (serverProjects || []).forEach(p => {
     const name = String(p?.name || '').trim();
     if (!name) return;
     byName.set(name, { id: String(p.id || ('lp-' + name)), name });
@@ -961,6 +1115,7 @@ function mergeLifeProjects(notionProjects, auxProjects, notes, hasServerLifeProj
 function normalizeResearchTemplateName(tpl) {
   const raw = String(tpl || '').trim();
   if (raw === '도서' || raw === '독서') return '도서';
+  if (raw === '탐구') return '탐구';
   return '수업설계';
 }
 
@@ -973,6 +1128,7 @@ function normalizeResearchSortOrder(order) {
 function inferResearchTemplateFromAreaName(name) {
   const s = String(name || '').trim();
   if (s.includes('도서') || s.includes('독서')) return '도서';
+  if (s.includes('탐구')) return '탐구';
   return '수업설계';
 }
 
@@ -987,9 +1143,8 @@ function normalizeResearchAreas(list) {
     if (seen.has(name)) return;
     seen.add(name);
     const tpl = a?.template ? normalizeResearchTemplateName(a.template) : inferResearchTemplateFromAreaName(name);
-    const defaultCol = tpl === '도서' ? '#D97736' : '#2E8B7E';
     const rawCol = String(a?.color || '').trim();
-    const color = (isHexColor(rawCol) || Object.prototype.hasOwnProperty.call(NAMED_COLOR_HEX, rawCol)) ? rawCol : defaultCol;
+    const color = (isHexColor(rawCol) || Object.prototype.hasOwnProperty.call(NAMED_COLOR_HEX, rawCol)) ? rawCol : DEFAULT_COLOR_HEX;
     out.push({ id, name, template: tpl, color });
   });
   return out;
@@ -1012,12 +1167,11 @@ function mergeResearchAreas(serverAreas, auxAreas, notes, hasServerAreas) {
     if (noteTplByArea.has(name)) return noteTplByArea.get(name);
     return inferResearchTemplateFromAreaName(name);
   };
-  const resolveColor = (name, srvColor, tpl) => {
-    const defaultCol = tpl === '도서' ? '#D97736' : '#2E8B7E';
+  const resolveColor = (name, srvColor) => {
     if (srvColor && (isHexColor(srvColor) || Object.prototype.hasOwnProperty.call(NAMED_COLOR_HEX, srvColor))) return srvColor;
     const auxCol = auxByName.get(name)?.color;
     if (auxCol && (isHexColor(auxCol) || Object.prototype.hasOwnProperty.call(NAMED_COLOR_HEX, auxCol))) return auxCol;
-    return defaultCol;
+    return DEFAULT_COLOR_HEX;
   };
 
   (serverAreas || []).forEach(a => {
@@ -1101,7 +1255,9 @@ function loadState() {
     if (!Array.isArray(merged.workLinks)) merged.workLinks = defaults.workLinks;
     merged.lifeCategories = mergeLifeCategoriesWithPresets(merged.lifeCategories);
     if (!Array.isArray(merged.lifeNotes)) merged.lifeNotes = defaults.lifeNotes;
-    else merged.lifeNotes = merged.lifeNotes.map(n => ({ ...n, tag: normalizeLifeTagName(n.tag) }));
+    else merged.lifeNotes = merged.lifeNotes
+      .filter(n => !isRemovedLifeTag(n?.tag))
+      .map(n => ({ ...n, tag: normalizeLifeTagName(n.tag) }));
     if (!Array.isArray(merged.weeklyGoalTags)) merged.weeklyGoalTags = defaults.weeklyGoalTags;
     if (!Array.isArray(merged.lifeTrackers)) merged.lifeTrackers = defaults.lifeTrackers;
     if (!Array.isArray(merged.lessonLinks)) merged.lessonLinks = defaults.lessonLinks;
@@ -1122,6 +1278,11 @@ function loadState() {
     merged.workMiniCalMonth = TODAY_MONTH;
     merged.editingCalendarEventId = null;
     merged.lessonSlotAddTarget = null;
+    merged.lessonRightMode = 'empty';
+    merged.selectedLessonEventId = null;
+    merged.selectedWorkTaskId = null;
+    merged.selectedLifeNoteId = null;
+    merged.selectedResearchNoteId = null;
 
     merged.lifeTrackers = merged.lifeTrackers.map(tr => ({
       name: String(tr?.name || '새 루틴'),
@@ -1137,6 +1298,7 @@ function loadState() {
       ...n,
       area: String(n?.area || '').trim(),
       template: normalizeResearchTemplateName(n?.template),
+      photos: Array.isArray(n?.photos) ? n.photos : [],
     }));
     if (typeof merged.selectedResearchAreaId !== 'string') merged.selectedResearchAreaId = '';
     if (typeof merged.researchSearchQuery !== 'string') merged.researchSearchQuery = '';
@@ -1281,13 +1443,13 @@ function getSubjectCellAttrs(cell, exactSubject = '', category = '') {
   const subjKey = (exactSubject || parsed.subject || '').trim();
   const customColor = subjKey && state.subjectColors ? state.subjectColors[subjKey] : '';
   if (customColor) return getColorBadgeAttrs(customColor);
-  if (category === '근무' || parsed.isDuty) return { cls: 'subj-근무', style: '' };
-  if (!cell) return { cls: 'subj-기타', style: '' };
+  if (category === '근무' || parsed.isDuty) return getColorBadgeAttrs('#C95880');
+  if (!cell) return getColorBadgeAttrs(DEFAULT_COLOR_HEX);
   if (parsed.isFreePeriod) return { cls: 'subj-공강', style: '' };
-  if (subjKey === '세계사') return { cls: 'subj-세계사', style: '' };
-  if (subjKey === '통합사회') return { cls: 'subj-통합사회', style: '' };
-  if (subjKey === '논술') return { cls: 'subj-논술', style: '' };
-  return { cls: 'subj-기타', style: '' };
+  if (subjKey === '세계사') return getColorBadgeAttrs('#377A48');
+  if (subjKey === '통합사회') return getColorBadgeAttrs('#3872A8');
+  if (subjKey === '논술') return getColorBadgeAttrs('#7F55B2');
+  return getColorBadgeAttrs(DEFAULT_COLOR_HEX);
 }
 
 function subjectClass(cell, exactSubject = '', category = '') {
@@ -1295,8 +1457,7 @@ function subjectClass(cell, exactSubject = '', category = '') {
 }
 
 function getCategoryBadgeClass(catList, catName) {
-  const found = (catList || []).find(c => c.name === catName);
-  return `wcat-${found ? found.color : 'default'}`;
+  return getCategoryBadgeAttrs(catList, catName).cls;
 }
 
 function getWorkStatusBadgeClass(status) {
@@ -1613,7 +1774,17 @@ function renderIndexTabs() {
 
 function switchTab(tabId) {
   state.activeTab = tabId;
-  if (tabId === 'lesson') shouldAutoScrollCurriculum = true;
+  if (tabId === 'lesson') {
+    state.lessonRightMode = 'empty';
+    state.selectedLessonEventId = null;
+    shouldAutoScrollCurriculum = false;
+  } else if (tabId === 'research') {
+    state.selectedResearchNoteId = null;
+  } else if (tabId === 'work') {
+    state.selectedWorkTaskId = null;
+  } else if (tabId === 'lifestyle') {
+    state.selectedLifeNoteId = null;
+  }
   saveState();
   renderAll();
 }
@@ -1701,7 +1872,7 @@ function renderAll(options = {}) {
       }
     }
 
-    if (state.activeTab === 'lesson' && state.lessonRightMode !== 'freePeriod' && shouldAutoScrollCurriculum) {
+    if (state.activeTab === 'lesson' && state.lessonRightMode === 'curriculum' && shouldAutoScrollCurriculum) {
       shouldAutoScrollCurriculum = false;
       requestAnimationFrame(() => scrollCurriculumToCurrentWeek());
     } else {
@@ -1911,7 +2082,7 @@ function openManageCategoriesModal(type) {
     document.getElementById('modal-title').textContent = cfg.title;
     document.getElementById('modal-body').innerHTML = `
       <form onsubmit="addManagedCategory(event, '${type}')" class="flex items-center gap-1.5 pb-3 border-b border-[#E5E0D5]">
-        <input id="new-cat-color" type="color" value="#4A749C" title="새 분류 색상 자유 선택"
+        <input id="new-cat-color" type="color" value="#3872A8" title="새 분류 색상 자유 선택"
           class="diary-color-input w-8 h-8 shrink-0" />
         <input id="new-cat-name" type="text" placeholder="${cfg.placeholder}" class="flex-1 text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1E2D5A]" />
         <button type="submit" class="px-3 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">추가</button>
@@ -1932,8 +2103,8 @@ function openManageCategoriesModal(type) {
                   title="원하는 HEX 색상 직접 선택"
                   class="diary-color-input w-6 h-6 shrink-0" />
                 <select onchange="changeManagedCategoryColor('${type}', '${escJs(c.id)}', this.value)" class="text-[11px] bg-[#F6F4EE] border border-[#E5E0D5] rounded px-1.5 py-0.5">
-                  ${isHexColor(c.color) && !COLOR_PRESETS.some(p => p.id.toUpperCase() === c.color.toUpperCase()) ? `<option value="${esc(c.color)}" selected>커스텀 (${esc(c.color)})</option>` : ''}
-                  ${COLOR_PRESETS.map(col => `<option value="${col.id}" ${String(c.color).toUpperCase() === String(col.id).toUpperCase() ? 'selected' : ''}>${col.label}</option>`).join('')}
+                  ${!COLOR_PRESETS.some(p => isSameColorVal(c.color, p.id)) ? `<option value="${esc(hexVal)}" selected>커스텀 (${esc(hexVal)})</option>` : ''}
+                  ${COLOR_PRESETS.map(col => `<option value="${col.id}" ${isSameColorVal(c.color, col.id) ? 'selected' : ''}>${col.label}</option>`).join('')}
                 </select>
                 ${categories.length > 1 ? `
                   <button type="button" onclick="deleteManagedCategory('${type}', '${escJs(c.id)}')" class="text-[11px] text-[#C85A53] hover:bg-[#FCEAE8] px-2 py-0.5 rounded font-semibold cursor-pointer">삭제</button>
@@ -1946,7 +2117,7 @@ function openManageCategoriesModal(type) {
     `;
     document.getElementById('modal-footer').innerHTML = `
       <div class="flex items-center gap-2">
-        ${type === 'life' ? `<button type="button" onclick="resetLifeCategoriesToPreset()" class="px-2.5 py-1 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#F2EFE8] text-[11px] font-semibold text-[#1E2D5A] cursor-pointer">기본 7분류 복원</button>` : `<span class="text-[11px] text-[#8C867C]">${cfg.footerHint}</span>`}
+        ${type === 'life' ? `<button type="button" onclick="resetLifeCategoriesToPreset()" class="px-2.5 py-1 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#F2EFE8] text-[11px] font-semibold text-[#1E2D5A] cursor-pointer">기본 6분류 복원</button>` : `<span class="text-[11px] text-[#8C867C]">${cfg.footerHint}</span>`}
       </div>
       <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">완료</button>
     `;
@@ -2075,13 +2246,13 @@ function resetLifeCategoriesToPreset() {
   const prevCats = deepClone(state.lifeCategories);
   state.lifeCategories = getDefaultLifeCategories();
   const nextCats = deepClone(state.lifeCategories);
-  saveState('일상 7개 분류(빨·주·노·초·파·보·분)가 적용되었습니다');
+  saveState('일상 6개 분류(빨·주·노·초·파·보)가 적용되었습니다');
   syncCategoriesToDrive('life');
   renderAll();
   window._refreshActiveCatModal?.();
 
   pushUndoEntry({
-    label: '일상 7분류 프리셋 적용',
+    label: '일상 6분류 프리셋 적용',
     undo: () => {
       state.lifeCategories = deepClone(prevCats);
       saveState();
@@ -2181,7 +2352,7 @@ async function testConnectionFromModal() {
 
   try {
     const res = await callGasApi('ping', {}, { apiUrl, pin });
-    const dbBadge = (ok, label) => `<span class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${ok ? 'wcat-green' : 'wcat-red'}">${ok ? '✓' : '✕'} ${label}</span>`;
+    const dbBadge = (ok, label) => { const _b = getColorBadgeAttrs(ok ? '#377A48' : '#C44D4D'); return `<span style="${_b.style}" class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${_b.cls}">${ok ? '✓' : '✕'} ${label}</span>`; };
     const calsHtml = (res.calendars || []).map(c => dbBadge(c.found, c.category)).join(' ');
 
     let filesHtml = '';

@@ -46,13 +46,11 @@ function renderWork() {
     .slice()
     .sort((a, b) => (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31'));
 
-  let selectedTask = state.workTasks.find(t => t.id === state.selectedWorkTaskId) || null;
-  if (!selectedTask && filteredTasks.length > 0) {
-    selectedTask = filteredTasks[0];
-    state.selectedWorkTaskId = selectedTask.id;
-  } else if (!selectedTask && state.workTasks.length > 0) {
-    selectedTask = state.workTasks[0];
-    state.selectedWorkTaskId = selectedTask.id;
+  const selectedTask = state.selectedWorkTaskId
+    ? (state.workTasks.find(t => t.id === state.selectedWorkTaskId) || null)
+    : null;
+  if (state.selectedWorkTaskId && !selectedTask) {
+    state.selectedWorkTaskId = null;
   }
 
   // Mini Calendar Calculation (Col 3 Top-Left)
@@ -283,7 +281,7 @@ function renderWork() {
 
       <!-- 하단: 선택한 업무 상세 카드 -->
       ${!selectedTask
-        ? `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex items-center justify-center text-xs text-[#99948B]">가운데 목록에서 업무를 선택하면 상세 내용을 편집할 수 있습니다.</div>`
+        ? `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex flex-col items-center justify-center text-center gap-1"><div class="text-sm font-bold text-[#1E2D5A]">선택된 업무가 없습니다</div><div class="text-xs text-[#8C867C]">가운데 목록에서 업무를 선택하거나 새 업무를 추가하세요.</div></div>`
         : `
           <div class="flex-1 min-h-[300px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3.5 flex flex-col space-y-2.5 overflow-hidden">
             <div class="flex items-center gap-2 shrink-0">
@@ -381,7 +379,7 @@ async function pushWorkProjectUpsert(project, previousName = '') {
 
 function openWorkProjectModal(projectId) {
   const existing = projectId ? (state.workProjects || []).find(p => p.id === projectId) : null;
-  const initColor = existing?.color || 'blue';
+  const initColor = existing?.color || '#3872A8';
   document.getElementById('modal-subtitle').textContent = '원하는 색상을 자유롭게 고를 수 있으며, 목표일을 입력하면 구글 캘린더(업무)에도 자동 표시됩니다.';
   document.getElementById('modal-title').textContent = existing ? '프로젝트 수정' : '새 프로젝트 추가';
 
@@ -408,14 +406,14 @@ function openWorkProjectModal(projectId) {
             <input id="wp-modal-color-hex" type="color" value="${getColorDotHex(initColor)}"
               oninput="pickWorkProjectModalColor(this.value)"
               class="diary-color-input w-6 h-6" />
-            <span id="wp-modal-color-label">${isHexColor(initColor) ? esc(initColor.toUpperCase()) : '직접 선택'}</span>
+            <span id="wp-modal-color-label">${esc(getColorDotHex(initColor))}</span>
           </label>
         </div>
         <input id="wp-modal-color" type="hidden" value="${esc(initColor)}" />
         <div class="grid grid-cols-5 gap-1.5">
           ${COLOR_PRESETS.map(c => {
             const b = getColorBadgeAttrs(c.id);
-            const isSel = String(initColor).toUpperCase() === String(c.id).toUpperCase();
+            const isSel = isSameColorVal(initColor, c.id);
             return `
               <button type="button" data-wp-color="${c.id}" onclick="pickWorkProjectModalColor('${c.id}')"
                 style="${b.style}"
@@ -443,15 +441,15 @@ function openWorkProjectModal(projectId) {
 }
 
 function pickWorkProjectModalColor(colorId) {
-  const clean = isHexColor(colorId) ? normalizeHexColor(colorId) : colorId;
+  const clean = resolveColorHex(colorId, DEFAULT_COLOR_HEX);
   const hidden = document.getElementById('wp-modal-color');
   if (hidden) hidden.value = clean;
   const hexInp = document.getElementById('wp-modal-color-hex');
-  if (hexInp) hexInp.value = getColorDotHex(clean);
+  if (hexInp) hexInp.value = clean;
   const lbl = document.getElementById('wp-modal-color-label');
-  if (lbl) lbl.textContent = isHexColor(clean) ? clean : '직접 선택';
+  if (lbl) lbl.textContent = clean;
   document.querySelectorAll('.wp-color-btn').forEach(btn => {
-    const isSel = String(btn.getAttribute('data-wp-color') || '').toUpperCase() === String(clean || '').toUpperCase();
+    const isSel = isSameColorVal(btn.getAttribute('data-wp-color'), clean);
     btn.classList.toggle('ring-2', isSel);
     btn.classList.toggle('ring-[#1E2D5A]', isSel);
   });
@@ -564,6 +562,7 @@ async function saveWorkProjectModal(e, projectId) {
 
 function selectWorkProject(projectId) {
   state.selectedWorkProjectId = projectId || '';
+  state.selectedWorkTaskId = null;
   scrollResetKeys.add('work-tasks');
   saveState();
   renderAll();
@@ -783,6 +782,7 @@ async function deleteWorkProject(projectId) {
 
 function setWorkStatusFilter(st) {
   state.workStatusFilter = st;
+  state.selectedWorkTaskId = null;
   scrollResetKeys.add('work-tasks');
   renderAll();
 }
@@ -1037,7 +1037,7 @@ async function deleteSelectedWorkTask(id) {
     state.workTasks = state.workTasks.filter(t => t.id !== currentRef.id);
     state.events = state.events.filter(e => e.workTaskId !== currentRef.id && (!currentRef.gcalEventId || e.gcalEventId !== currentRef.gcalEventId));
     if (state.selectedWorkTaskId === currentRef.id) {
-      state.selectedWorkTaskId = state.workTasks[0]?.id || null;
+      state.selectedWorkTaskId = null;
     }
     saveState();
     renderAll();

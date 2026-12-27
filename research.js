@@ -1,17 +1,16 @@
 // =========================================================================
-// TAB 3: 연구 — 3단 민트 테마 (13% 영역 : 23% 1열 리스트 아카이브 : 64% 2열 전용 연구 노트)
+// TAB 3: 연구 — 3단 중립 프레임 + 영역 색상 연동 (13% 영역 : 23% 아카이브 : 64% 2열 연구 노트)
 // =========================================================================
 const RESEARCH_TEMPLATES = [
-  { id: '수업설계', label: '수업설계', dotColor: '#2E8B7E', badgeCls: 'res-tpl-수업설계' },
-  { id: '도서', label: '도서', dotColor: '#D97736', badgeCls: 'res-tpl-도서' },
+  { id: '수업설계', label: '수업설계' },
+  { id: '도서', label: '도서' },
+  { id: '탐구', label: '탐구' },
 ];
 
 const RESEARCH_SCHEMAS = {
   '수업설계': {
     titleLabel: '단원명(소단원)',
     titlePlaceholder: '단원명(소단원) 입력...',
-    leftHeading: '교육과정 · 단원 분석',
-    rightHeading: '수업 실행 설계',
     leftFields: [
       { type: 'input', key: '대단원', label: '대단원', placeholder: '대단원명 입력 (예: 현대 세계의 전개와 과제)' },
       { type: 'textarea_fixed', key: '성취기준', label: '성취기준', heightCls: 'h-[68px]', placeholder: '성취기준 코드 및 원문 입력 (예: [12세사05-01] ...)' },
@@ -38,29 +37,53 @@ const RESEARCH_SCHEMAS = {
   '도서': {
     titleLabel: '도서명',
     titlePlaceholder: '도서명 입력...',
-    leftHeading: '도서 정보 · 목차',
-    rightHeading: '독서감상 · 교과연계',
     leftFields: [
-      { type: 'input_rating', key: '저자/출판사', label: '저자 / 출판사', placeholder: '저자 / 출판사', ratingKey: '별점' },
-      { type: 'textarea_fixed', key: '핵심 요약', label: '핵심 요약', heightCls: 'h-[76px]', placeholder: '책의 핵심 주장과 관점을 2~3줄로 요약...' },
-      { type: 'textarea', key: '목차', label: '목차', pct: 100, minH: 120, placeholder: '주요 목차와 장별 핵심 내용 정리...' },
+      { type: 'book_meta_photo' },
+      { type: 'hashtags', key: '키워드', label: '키워드', heightCls: 'h-[86px]', placeholder: '키워드 입력 후 Enter (띄어쓰기 포함 가능)' },
+      { type: 'textarea_fixed', key: '핵심요약', label: '핵심요약', heightCls: 'h-[76px]', placeholder: '책의 핵심 주장을 3줄 이내로 요약...' },
+      { type: 'textarea', key: '목차', label: '목차', pct: 100, minH: 100, placeholder: '주요 목차와 장별 핵심 내용 정리...' },
     ],
     rightFields: [
-      { type: 'textarea', key: '독서감상', label: '독서감상', pct: 55, minH: 110, placeholder: '인상 깊은 문장, 비판적 메모, 독서 감상을 자유롭게 기록하세요...' },
-      { type: 'textarea', key: '교과연계', label: '교과연계', pct: 45, minH: 100, placeholder: '연결 가능한 과목·단원·성취기준, 수업 발췌 및 탐구 활동 아이디어를 기록하세요...' },
+      { type: 'textarea_fixed', key: '읽은 이유', label: '읽은 이유', heightCls: 'h-[116px]', placeholder: '이 책을 선택한 계기, 궁금했던 질문, 수업·탐구 연결 의도...' },
+      {
+        type: 'vstack_textareas',
+        label: '독서감상',
+        pct: 100,
+        minH: 180,
+        items: [
+          { key: '독서감상1', placeholder: '인상 깊은 문장, 핵심 내용 메모...' },
+          { key: '독서감상2', placeholder: '비판적 생각, 감상 및 수업 연계 아이디어...' },
+        ],
+      },
     ],
-    primarySection: '독서감상',
+    primarySection: '독서감상1',
+  },
+  '탐구': {
+    titleLabel: '제목',
+    titlePlaceholder: '탐구 주제 입력...',
+    leftFields: [
+      { type: 'hashtags', key: '키워드', label: '키워드', heightCls: 'h-[86px]', placeholder: '키워드 입력 후 Enter (띄어쓰기 포함 가능)' },
+      { type: 'textarea', key: '탐구동기', label: '탐구동기', pct: 100, minH: 120, placeholder: '탐구를 시작하게 된 문제의식과 동기를 기록하세요...' },
+      { type: 'textarea_fixed', key: '출처', label: '출처', heightCls: 'h-[96px]', placeholder: '참고 문헌, 논문, 기사, 웹사이트 출처...' },
+    ],
+    rightFields: [
+      { type: 'inquiry_photos_3', label: '참고사진' },
+      { type: 'textarea', key: '탐구내용', label: '탐구내용', pct: 100, minH: 140, placeholder: '자료 조사, 분석, 근거 및 탐구 내용을 정리하세요...' },
+      { type: 'textarea_fixed', key: '후속계획', label: '후속계획', heightCls: 'h-[76px]', placeholder: '추가 확인 사항, 수업·활동 적용 계획...' },
+    ],
+    primarySection: '탐구내용',
   },
 };
 
 const ALL_KNOWN_RESEARCH_KEYS = new Set([
   '대단원', '성취기준', '성취기준 해설 및 고려사항', '학습목표', '키워드',
   '교과서 활동', '교과서 자료', '학습내용', '관련자료', '발문',
-  '저자/출판사', '별점', '핵심 요약', '목차', '독서감상', '교과연계',
+  '저자', '출판사', '출간일', '별점', '핵심요약', '목차', '읽은 이유', '독서감상1', '독서감상2',
+  '탐구동기', '출처', '탐구내용', '후속계획',
 ]);
 
 const SINGLE_LINE_RESEARCH_KEYS = new Set([
-  '대단원', '키워드', '저자/출판사', '별점',
+  '대단원', '키워드', '저자', '출판사', '출간일', '별점',
 ]);
 
 const RATING_RESEARCH_KEYS = new Set(['별점']);
@@ -68,14 +91,17 @@ const RATING_RESEARCH_KEYS = new Set(['별점']);
 // Transient UI state
 let researchAreaAddOpen = false;
 let researchNewAreaTemplate = '수업설계';
-let researchNewAreaColor = '#2E8B7E';
+let researchNewAreaColor = DEFAULT_COLOR_HEX;
 let researchQuickAddTemplate = '수업설계';
 let draggedResearchAreaId = null;
 let researchAreaDropPos = 'before';
+let researchPhotoUploadingKey = null; // `${noteId}::${slotIdx}`
 
 function safeNormalizeResearchTemplate(tpl) {
   if (typeof normalizeResearchTemplateName === 'function') return normalizeResearchTemplateName(tpl);
-  return (tpl === '도서' || tpl === '독서') ? '도서' : '수업설계';
+  if (tpl === '도서' || tpl === '독서') return '도서';
+  if (tpl === '탐구') return '탐구';
+  return '수업설계';
 }
 
 function safeNormalizeResearchAreas(list) {
@@ -98,11 +124,11 @@ function getResearchSchemaOrderedKeys(tpl) {
   const keys = [];
   const collect = (list) => {
     (list || []).forEach(f => {
-      if (f.type === 'input_rating') {
-        keys.push(f.key, f.ratingKey);
-      } else if (f.type === 'split_textareas') {
+      if (f.type === 'book_meta_photo') {
+        keys.push('저자', '출판사', '출간일', '별점');
+      } else if (f.type === 'split_textareas' || f.type === 'vstack_textareas') {
         (f.items || []).forEach(sub => keys.push(sub.key));
-      } else {
+      } else if (f.key) {
         keys.push(f.key);
       }
     });
@@ -131,16 +157,10 @@ function parseResearchHashtags(raw) {
   const s = String(raw || '').trim();
   if (!s) return [];
   if (s.includes('#')) {
-    return s
-      .split('#')
-      .map(tok => tok.replace(/\s+/g, ' ').trim())
-      .filter(Boolean);
+    return s.split('#').map(tok => tok.replace(/\s+/g, ' ').trim()).filter(Boolean);
   }
   if (s.includes(',')) {
-    return s
-      .split(',')
-      .map(tok => tok.replace(/\s+/g, ' ').trim())
-      .filter(Boolean);
+    return s.split(',').map(tok => tok.replace(/\s+/g, ' ').trim()).filter(Boolean);
   }
   return [s.replace(/\s+/g, ' ').trim()];
 }
@@ -149,10 +169,7 @@ function extractInputResearchHashtags(rawInput) {
   const s = String(rawInput || '').trim();
   if (!s) return [];
   if (s.includes('#')) {
-    return s
-      .split('#')
-      .map(tok => tok.replace(/\s+/g, ' ').trim())
-      .filter(Boolean);
+    return s.split('#').map(tok => tok.replace(/\s+/g, ' ').trim()).filter(Boolean);
   }
   const single = s.replace(/\s+/g, ' ').trim();
   return single ? [single] : [];
@@ -180,9 +197,7 @@ function parseResearchNoteData(tpl, rawBody) {
 
   const flush = () => {
     if (!currentKey) return;
-    while (buffer.length > 0 && buffer[buffer.length - 1] === '') {
-      buffer.pop();
-    }
+    while (buffer.length > 0 && buffer[buffer.length - 1] === '') buffer.pop();
     const joined = buffer.join('\n');
     if (RATING_RESEARCH_KEYS.has(currentKey)) {
       const score = parseResearchRatingNumber(joined);
@@ -247,9 +262,7 @@ function serializeResearchNoteData(tpl, data) {
   });
 
   Object.entries(data || {}).forEach(([k, v]) => {
-    if (!used.has(k) && ALL_KNOWN_RESEARCH_KEYS.has(k)) {
-      pushEntry(k, v);
-    }
+    if (!used.has(k) && ALL_KNOWN_RESEARCH_KEYS.has(k)) pushEntry(k, v);
   });
 
   if (blocks.length === 0) return '';
@@ -278,11 +291,10 @@ function getEffectiveResearchTemplate(note, areaByName) {
   return safeNormalizeResearchTemplate(note?.template);
 }
 
-function getResearchAreaColor(areaObj, tplFallback) {
-  const fallback = safeNormalizeResearchTemplate(tplFallback) === '도서' ? '#D97736' : '#2E8B7E';
+function getResearchAreaColor(areaObj) {
   const raw = areaObj?.color;
   if (raw && (isHexColor(raw) || Object.prototype.hasOwnProperty.call(NAMED_COLOR_HEX, raw))) return raw;
-  return fallback;
+  return DEFAULT_COLOR_HEX;
 }
 
 function getResearchNoteFields(note, tpl) {
@@ -303,47 +315,146 @@ function applyResearchNoteFields(note, tpl, data) {
   note.body = serializeResearchNoteData(tpl, clean);
 }
 
-function renderResearchRatingStars(noteId, ratingKey, score) {
-  const cur = parseInt(score, 10) || 0;
+// =========================================================================
+// RESEARCH PHOTO SLOTS (도서 1칸 5:8 / 탐구 3칸 1:1) & LIGHTBOX
+// =========================================================================
+function getResearchPhotoSlots(note, count) {
+  const raw = Array.isArray(note?.photos) ? note.photos : [];
+  return Array.from({ length: count }, (_, idx) => {
+    const item = raw[idx];
+    if (!item) return null;
+    if (typeof item === 'string') {
+      const u = item.trim();
+      return u ? { url: u, resolvedUrl: u } : null;
+    }
+    const url = String(item.url || '').trim();
+    if (!url) return null;
+    return { url, resolvedUrl: String(item.resolvedUrl || url).trim() || url };
+  });
+}
+
+function setResearchPhotoSlot(note, slotIdx, photoObj, totalSlots) {
+  if (!note) return;
+  const slots = getResearchPhotoSlots(note, Math.max(totalSlots, slotIdx + 1));
+  slots[slotIdx] = photoObj ? { url: photoObj.url, resolvedUrl: photoObj.resolvedUrl || photoObj.url } : null;
+  note.photos = slots;
+}
+
+function renderResearchPhotoSlotBox(noteId, slotIdx, photoItem, aspectCls, emptyLabel, totalSlots) {
+  const src = photoItem ? (photoItem.resolvedUrl || photoItem.url) : '';
+  const isUploading = researchPhotoUploadingKey === `${noteId}::${slotIdx}`;
+  const inputId = `res-photo-file-${slotIdx}`;
   return `
-    <div class="flex items-center gap-0.5 bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 h-[32px] shrink-0">
-      ${[1, 2, 3, 4, 5].map(num => `
-        <button type="button"
-          onclick="setResearchFieldRating('${escJs(noteId)}', '${escJs(ratingKey)}', ${num})"
-          title="${esc(ratingKey)} ${num}점 (다시 누르면 해제)"
-          class="text-[14px] leading-none px-[1px] cursor-pointer transition-transform hover:scale-110 ${num <= cur ? 'text-[#D4A738]' : 'text-[#D8D3C8] hover:text-[#D4A738]/70'}">
-          ★
+    <div ondragover="handleResearchPhotoDragOver(event)"
+      ondragleave="handleResearchPhotoDragLeave(event)"
+      ondrop="handleResearchPhotoDrop(event, '${escJs(noteId)}', ${slotIdx}, ${totalSlots})"
+      class="${aspectCls} rounded-lg overflow-hidden border border-[#E5E0D5] bg-[#FAF9F5] relative flex items-center justify-center group transition-all">
+      <input id="${inputId}" type="file" accept="image/*" class="hidden"
+        onchange="handleResearchPhotoFileChange(event, '${escJs(noteId)}', ${slotIdx}, ${totalSlots})" />
+      ${src ? `
+        <div onclick="openResearchPhotoLightbox('${escJs(noteId)}', ${slotIdx}, ${totalSlots})"
+          title="클릭하여 크게 보기 (드래그해 교체)"
+          class="w-full h-full cursor-pointer">
+          <img src="${esc(src)}" alt="${esc(emptyLabel)}"
+            onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden'); this.nextElementSibling.classList.add('flex');"
+            class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200" />
+          <div class="hidden w-full h-full flex-col items-center justify-center p-1 text-center text-[#8C867C] gap-0.5">
+            <span class="text-base">🖼️</span>
+            <span class="text-[9px] leading-tight">열기</span>
+          </div>
+        </div>
+        <div class="absolute bottom-1 right-1 z-10 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+          <button type="button" onclick="event.stopPropagation(); triggerResearchPhotoPicker(${slotIdx})" title="사진 교체"
+            class="px-1.5 py-0.5 rounded bg-black/70 hover:bg-black/85 text-white text-[9px] font-semibold cursor-pointer">교체</button>
+          <button type="button" onclick="event.stopPropagation(); removeResearchPhotoSlot('${escJs(noteId)}', ${slotIdx}, ${totalSlots})" title="사진 삭제"
+            class="px-1.5 py-0.5 rounded bg-[#A8322B]/85 hover:bg-[#A8322B] text-white text-[9px] font-semibold cursor-pointer">✕</button>
+        </div>
+      ` : `
+        <button type="button" onclick="triggerResearchPhotoPicker(${slotIdx})"
+          title="${esc(emptyLabel)} 첨부 (클릭 · 드래그 · Ctrl+V)"
+          class="w-full h-full flex flex-col items-center justify-center p-1.5 text-center text-[#A8A298] hover:text-[#1E2D5A] hover:bg-[#EEF3FA]/70 transition-colors cursor-pointer gap-0.5">
+          <span class="text-base opacity-70">📷</span>
+          <span class="text-[9.5px] font-semibold leading-tight">${esc(emptyLabel)}</span>
         </button>
-      `).join('')}
+      `}
+      ${isUploading ? `
+        <div class="absolute inset-0 z-20 bg-[#1E2D5A]/55 backdrop-blur-[1px] flex flex-col items-center justify-center gap-1 text-white">
+          <svg class="w-4 h-4 spin-sync" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span class="text-[9px] font-bold">업로드 중</span>
+        </div>
+      ` : ''}
     </div>
   `;
 }
 
-function renderResearchFieldListHtml(noteId, fields, data) {
+function renderResearchRatingStars(noteId, ratingKey, score) {
+  const cur = parseInt(score, 10) || 0;
+  return `
+    <div class="flex items-center gap-1 bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 h-[30px] shrink-0">
+      ${[1, 2, 3, 4, 5].map(num => `
+        <button type="button"
+          onclick="setResearchFieldRating('${escJs(noteId)}', '${escJs(ratingKey)}', ${num})"
+          title="${esc(ratingKey)} ${num}점 (다시 누르면 해제)"
+          class="text-[14px] leading-none px-[1px] cursor-pointer transition-transform hover:scale-110 ${num <= cur ? 'text-[#C69524]' : 'text-[#D8D3C8] hover:text-[#C69524]/70'}">
+          ★
+        </button>
+      `).join('')}
+      ${cur > 0 ? `<span class="ml-1 text-[10.5px] font-semibold text-[#6B6760]">${cur}점</span>` : `<span class="ml-1 text-[10.5px] text-[#99948B]">별점 선택</span>`}
+    </div>
+  `;
+}
+
+function renderResearchFieldListHtml(note, fields, data, areaTokens) {
+  const noteId = note.id;
+  const labelStyle = `color:${areaTokens.text};`;
+
   return (fields || []).map(f => {
-    if (f.type === 'input') {
+    if (f.type === 'book_meta_photo') {
+      const coverSlot = getResearchPhotoSlots(note, 1)[0];
       return `
-        <div class="shrink-0 space-y-1">
-          <label class="block text-[11px] font-bold text-[#4C6B66]">${esc(f.label)}</label>
-          <input id="res-field-${esc(f.key)}" type="text" value="${esc(data[f.key] || '')}"
-            oninput="updateResearchField('${escJs(noteId)}', '${escJs(f.key)}', this.value)"
-            placeholder="${esc(f.placeholder || '')}"
-            class="w-full h-[32px] text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 text-[#2C2B28] focus:outline-none focus:border-[#2E8B7E]" />
+        <div class="flex items-stretch gap-2.5 shrink-0">
+          <div class="flex-1 min-w-0 h-[142px] flex flex-col justify-between gap-1.5">
+            <input id="res-field-저자" type="text" value="${esc(data['저자'] || '')}"
+              oninput="updateResearchField('${escJs(noteId)}', '저자', this.value)"
+              placeholder="저자"
+              class="res-focus-input w-full h-[30px] text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 text-[#2C2B28] focus:outline-none" />
+            <input id="res-field-출판사" type="text" value="${esc(data['출판사'] || '')}"
+              oninput="updateResearchField('${escJs(noteId)}', '출판사', this.value)"
+              placeholder="출판사"
+              class="res-focus-input w-full h-[30px] text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 text-[#2C2B28] focus:outline-none" />
+            <input id="res-field-출간일" type="text" value="${esc(data['출간일'] || '')}"
+              oninput="updateResearchField('${escJs(noteId)}', '출간일', this.value)"
+              placeholder="출간일 (예: 2026-12-25)"
+              class="res-focus-input w-full h-[30px] text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 text-[#2C2B28] placeholder-[#A8A298] focus:outline-none" />
+            ${renderResearchRatingStars(noteId, '별점', data['별점'])}
+          </div>
+          ${renderResearchPhotoSlotBox(noteId, 0, coverSlot, 'h-[142px] aspect-[5/8] shrink-0', '책 사진', 1)}
         </div>
       `;
     }
 
-    if (f.type === 'input_rating') {
+    if (f.type === 'inquiry_photos_3') {
+      const slots = getResearchPhotoSlots(note, 3);
       return `
         <div class="shrink-0 space-y-1">
-          <label class="block text-[11px] font-bold text-[#4C6B66]">${esc(f.label)}</label>
-          <div class="flex items-center gap-1.5">
-            <input id="res-field-${esc(f.key)}" type="text" value="${esc(data[f.key] || '')}"
-              oninput="updateResearchField('${escJs(noteId)}', '${escJs(f.key)}', this.value)"
-              placeholder="${esc(f.placeholder || '')}"
-              class="flex-1 min-w-0 h-[32px] text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 text-[#2C2B28] focus:outline-none focus:border-[#2E8B7E]" />
-            ${renderResearchRatingStars(noteId, f.ratingKey, data[f.ratingKey])}
+          <label class="block text-[11px] font-bold" style="${labelStyle}">${esc(f.label)}</label>
+          <div class="grid grid-cols-3 gap-2">
+            ${slots.map((item, idx) => renderResearchPhotoSlotBox(noteId, idx, item, 'w-full aspect-square', `사진 ${idx + 1}`, 3)).join('')}
           </div>
+        </div>
+      `;
+    }
+
+    if (f.type === 'input') {
+      return `
+        <div class="shrink-0 space-y-1">
+          <label class="block text-[11px] font-bold" style="${labelStyle}">${esc(f.label)}</label>
+          <input id="res-field-${esc(f.key)}" type="text" value="${esc(data[f.key] || '')}"
+            oninput="updateResearchField('${escJs(noteId)}', '${escJs(f.key)}', this.value)"
+            placeholder="${esc(f.placeholder || '')}"
+            class="res-focus-input w-full h-[32px] text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 text-[#2C2B28] focus:outline-none" />
         </div>
       `;
     }
@@ -351,26 +462,28 @@ function renderResearchFieldListHtml(noteId, fields, data) {
     if (f.type === 'textarea_fixed') {
       return `
         <div class="shrink-0 flex flex-col">
-          <label class="block text-[11px] font-bold text-[#4C6B66] mb-1 shrink-0">${esc(f.label)}</label>
+          <label class="block text-[11px] font-bold mb-1 shrink-0" style="${labelStyle}">${esc(f.label)}</label>
           <textarea id="res-field-${esc(f.key)}"
             oninput="updateResearchField('${escJs(noteId)}', '${escJs(f.key)}', this.value)"
             placeholder="${esc(f.placeholder || '')}"
-            class="w-full ${f.heightCls || 'h-[76px]'} resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#2E8B7E] paper-scroll">${esc(data[f.key] || '')}</textarea>
+            class="res-focus-input w-full ${f.heightCls || 'h-[76px]'} resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none paper-scroll">${esc(data[f.key] || '')}</textarea>
         </div>
       `;
     }
 
     if (f.type === 'hashtags') {
       const tags = parseResearchHashtags(data[f.key]);
-      const boxHeightCls = f.heightCls || 'min-h-[40px] max-h-[68px]';
+      const boxHeightCls = f.heightCls || 'h-[86px]';
+      const chipStyle = `background-color:${areaTokens.bg};color:${areaTokens.text};border:1px solid ${areaTokens.border};`;
       return `
         <div class="shrink-0 space-y-1">
-          <label class="block text-[11px] font-bold text-[#4C6B66]">${esc(f.label)}</label>
+          <label class="block text-[11px] font-bold" style="${labelStyle}">${esc(f.label)}</label>
           <div onclick="document.getElementById('res-hash-input')?.focus()"
-            class="${boxHeightCls} overflow-y-auto paper-scroll p-1.5 rounded-lg bg-[#FCFBF7] border border-[#E5E0D5] focus-within:border-[#2E8B7E] flex flex-wrap content-start items-start gap-1 cursor-text">
+            class="res-focus-box ${boxHeightCls} overflow-y-auto paper-scroll p-1.5 rounded-lg bg-[#FCFBF7] border border-[#E5E0D5] flex flex-wrap content-start items-start gap-1 cursor-text">
             ${tags.map((t, tIdx) => `
               <button type="button" onclick="event.stopPropagation(); removeResearchHashtag('${escJs(noteId)}', '${escJs(f.key)}', ${tIdx})" title="클릭하여 삭제"
-                class="group inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#DFF3EF] text-[#1D544C] border border-[#A8DCD2] hover:bg-[#FCEAE8] hover:text-[#A8322B] hover:border-[#F2C8C4] transition-colors cursor-pointer">
+                style="${chipStyle}"
+                class="group inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10.5px] font-semibold hover:opacity-80 transition-opacity cursor-pointer">
                 <span>#${esc(t)}</span>
                 <span class="text-[8.5px] opacity-60 group-hover:opacity-100">✕</span>
               </button>
@@ -389,13 +502,29 @@ function renderResearchFieldListHtml(noteId, fields, data) {
         <div style="flex: ${f.pct || 1} 1 0%;${f.minH ? ` min-height: ${f.minH}px;` : ' min-height: 0;'}" class="grid grid-cols-1 sm:grid-cols-2 gap-2 overflow-hidden">
           ${(f.items || []).map(sub => `
             <div class="flex flex-col min-h-0 min-w-0 overflow-hidden">
-              <label class="block text-[11px] font-bold text-[#4C6B66] mb-1 shrink-0">${esc(sub.label)}</label>
+              <label class="block text-[11px] font-bold mb-1 shrink-0" style="${labelStyle}">${esc(sub.label)}</label>
               <textarea id="res-field-${esc(sub.key)}"
                 oninput="updateResearchField('${escJs(noteId)}', '${escJs(sub.key)}', this.value)"
                 placeholder="${esc(sub.placeholder || '')}"
-                class="flex-1 w-full h-full min-h-0 resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2 text-[#2C2B28] focus:outline-none focus:border-[#2E8B7E] paper-scroll">${esc(data[sub.key] || '')}</textarea>
+                class="res-focus-input flex-1 w-full h-full min-h-0 resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2 text-[#2C2B28] focus:outline-none paper-scroll">${esc(data[sub.key] || '')}</textarea>
             </div>
           `).join('')}
+        </div>
+      `;
+    }
+
+    if (f.type === 'vstack_textareas') {
+      return `
+        <div style="flex: ${f.pct || 1} 1 0%;${f.minH ? ` min-height: ${f.minH}px;` : ' min-height: 0;'}" class="flex flex-col overflow-hidden">
+          <label class="block text-[11px] font-bold mb-1 shrink-0" style="${labelStyle}">${esc(f.label)}</label>
+          <div class="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
+            ${(f.items || []).map(sub => `
+              <textarea id="res-field-${esc(sub.key)}"
+                oninput="updateResearchField('${escJs(noteId)}', '${escJs(sub.key)}', this.value)"
+                placeholder="${esc(sub.placeholder || '')}"
+                class="res-focus-input flex-1 w-full min-h-0 resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none paper-scroll">${esc(data[sub.key] || '')}</textarea>
+            `).join('')}
+          </div>
         </div>
       `;
     }
@@ -403,11 +532,11 @@ function renderResearchFieldListHtml(noteId, fields, data) {
     if (f.type === 'textarea') {
       return `
         <div style="flex: ${f.pct || 1} 1 0%;${f.minH ? ` min-height: ${f.minH}px;` : ' min-height: 0;'}" class="flex flex-col overflow-hidden">
-          <label class="block text-[11px] font-bold text-[#4C6B66] mb-1 shrink-0">${esc(f.label)}</label>
+          <label class="block text-[11px] font-bold mb-1 shrink-0" style="${labelStyle}">${esc(f.label)}</label>
           <textarea id="res-field-${esc(f.key)}"
             oninput="updateResearchField('${escJs(noteId)}', '${escJs(f.key)}', this.value)"
             placeholder="${esc(f.placeholder || '')}"
-            class="flex-1 w-full h-full min-h-0 resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#2E8B7E] paper-scroll">${esc(data[f.key] || '')}</textarea>
+            class="res-focus-input flex-1 w-full h-full min-h-0 resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none paper-scroll">${esc(data[f.key] || '')}</textarea>
         </div>
       `;
     }
@@ -450,19 +579,19 @@ function renderResearch() {
       if (!aObj || aObj.id !== activeArea.id) return false;
     }
     if (q) {
-      const fieldsHay = (n.fields && typeof n.fields === 'object') ? Object.values(n.fields).join(' ') : ''; const hay = `${n.title || ''} ${n.area || ''} ${fieldsHay} ${n.body || ''}`.toLowerCase();
+      const fieldsHay = (n.fields && typeof n.fields === 'object') ? Object.values(n.fields).join(' ') : '';
+      const hay = `${n.title || ''} ${n.area || ''} ${fieldsHay} ${n.body || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   }), sortOrder);
 
-  let selectedNote = state.researchNotes.find(n => n.id === state.selectedResearchNoteId) || null;
-  if (!selectedNote && filteredNotes.length > 0) {
-    selectedNote = filteredNotes[0];
-    state.selectedResearchNoteId = selectedNote.id;
-  } else if (!selectedNote && state.researchNotes.length > 0) {
-    selectedNote = state.researchNotes[0];
-    state.selectedResearchNoteId = selectedNote.id;
+  // Empty state default: never auto-select a note
+  const selectedNote = state.selectedResearchNoteId
+    ? (state.researchNotes.find(n => n.id === state.selectedResearchNoteId) || null)
+    : null;
+  if (state.selectedResearchNoteId && !selectedNote) {
+    state.selectedResearchNoteId = null;
   }
 
   // =========================================================================
@@ -471,22 +600,22 @@ function renderResearch() {
   const col1 = `
     <section class="w-full lg:w-[13%] lg:h-full p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1 shrink-0">
-        <h2 class="text-sm font-bold text-[#1D544C] truncate">연구 영역</h2>
+        <h2 class="text-sm font-bold text-[#1E2D5A] truncate">연구 영역</h2>
         <button type="button" onclick="toggleResearchAreaAddForm()"
           title="새 연구 영역 추가"
-          class="px-1.5 py-0.5 rounded-md bg-[#E7F6F3] hover:bg-[#D5EFEA] border border-[#A8DCD2] text-[10.5px] font-bold text-[#1D544C] cursor-pointer shrink-0">
+          class="px-1.5 py-0.5 rounded-md bg-[#F6F4EE] hover:bg-[#EAE6DC] border border-[#E5E0D5] text-[10.5px] font-bold text-[#1E2D5A] cursor-pointer shrink-0">
           ${researchAreaAddOpen ? '닫기' : '+ 추가'}
         </button>
       </div>
 
       ${researchAreaAddOpen ? `
-        <form onsubmit="submitQuickResearchArea(event)" class="bg-white border border-[#4D9E91] rounded-lg p-2 space-y-1.5 shrink-0 fade-quick">
+        <form onsubmit="submitQuickResearchArea(event)" class="bg-white border border-[#1E2D5A]/40 rounded-lg p-2 space-y-1.5 shrink-0 fade-quick">
           <input id="ra-quick-name" type="text" required placeholder="예: 세계사_수업설계"
-            class="w-full text-[11px] bg-[#FCFBF7] border border-[#E5E0D5] rounded px-2 py-1 text-[#2C2B28] focus:outline-none focus:border-[#2E8B7E]" />
-          <div class="grid grid-cols-2 gap-1">
+            class="w-full text-[11px] bg-[#FCFBF7] border border-[#E5E0D5] rounded px-2 py-1 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]" />
+          <div class="grid grid-cols-3 gap-1">
             ${RESEARCH_TEMPLATES.map(t => `
               <button type="button" onclick="pickNewResearchAreaTemplate('${t.id}')"
-                class="py-1 rounded text-[10px] font-bold border cursor-pointer transition-all ${researchNewAreaTemplate === t.id ? 'bg-[#1D544C] text-white border-[#1D544C]' : 'bg-[#FCFBF7] text-[#5E5A53] border-[#E5E0D5] hover:bg-[#F2EFE8]'}">
+                class="py-1 rounded text-[9.5px] font-bold border cursor-pointer transition-all truncate ${researchNewAreaTemplate === t.id ? 'bg-[#1E2D5A] text-white border-[#1E2D5A]' : 'bg-[#FCFBF7] text-[#5E5A53] border-[#E5E0D5] hover:bg-[#F2EFE8]'}">
                 ${t.label}
               </button>
             `).join('')}
@@ -500,7 +629,7 @@ function renderResearch() {
             </label>
             <div class="flex items-center gap-1">
               <button type="button" onclick="toggleResearchAreaAddForm()" class="px-1.5 py-0.5 rounded text-[10px] text-[#6B6760] hover:bg-[#F2EFE8] cursor-pointer">취소</button>
-              <button type="submit" class="px-2 py-0.5 rounded bg-[#1D544C] text-white text-[10px] font-semibold cursor-pointer">추가</button>
+              <button type="submit" class="px-2 py-0.5 rounded bg-[#1E2D5A] text-white text-[10px] font-semibold cursor-pointer">추가</button>
             </div>
           </div>
         </form>
@@ -509,11 +638,11 @@ function renderResearch() {
       <!-- 전체 / 미배정 -->
       <div class="grid grid-cols-2 gap-1 shrink-0">
         <button type="button" onclick="selectResearchArea('')"
-          class="px-1.5 py-1 rounded-lg border text-[10.5px] font-bold text-center cursor-pointer transition-colors truncate ${(!isUnassigned && !activeArea) ? 'bg-[#1D544C] text-white border-[#1D544C]' : 'bg-white text-[#4E4A43] border-[#E5E0D5] hover:bg-[#F6F4EE]'}">
+          class="px-1.5 py-1 rounded-lg border text-[10.5px] font-bold text-center cursor-pointer transition-colors truncate ${(!isUnassigned && !activeArea) ? 'bg-[#1E2D5A] text-white border-[#1E2D5A]' : 'bg-white text-[#4E4A43] border-[#E5E0D5] hover:bg-[#F6F4EE]'}">
           전체 <span class="font-normal opacity-75">${state.researchNotes.length}</span>
         </button>
         <button type="button" onclick="selectResearchArea('__UNASSIGNED__')"
-          class="px-1.5 py-1 rounded-lg border text-[10.5px] font-bold text-center cursor-pointer transition-colors truncate ${isUnassigned ? 'bg-[#1D544C] text-white border-[#1D544C]' : 'bg-white text-[#4E4A43] border-[#E5E0D5] hover:bg-[#F6F4EE]'}">
+          class="px-1.5 py-1 rounded-lg border text-[10.5px] font-bold text-center cursor-pointer transition-colors truncate ${isUnassigned ? 'bg-[#1E2D5A] text-white border-[#1E2D5A]' : 'bg-white text-[#4E4A43] border-[#E5E0D5] hover:bg-[#F6F4EE]'}">
           미배정 <span class="font-normal opacity-75">${unassignedCount}</span>
         </button>
       </div>
@@ -526,7 +655,8 @@ function renderResearch() {
             const isSel = activeArea && activeArea.id === a.id;
             const cnt = areaCountMap[a.id] || 0;
             const tplMeta = getResearchTemplateMeta(a.template);
-            const areaDotHex = getColorDotHex(getResearchAreaColor(a, a.template));
+            const tk = computeColorTokens(getResearchAreaColor(a));
+            const activeStyle = isSel ? `background-color:${tk.bg};border-color:${tk.borderStrong};color:${tk.text};` : '';
             return `
               <div draggable="true"
                 ondragstart="handleResearchAreaDragStart(event, '${escJs(a.id)}')"
@@ -535,38 +665,29 @@ function renderResearch() {
                 ondrop="handleResearchAreaDrop(event, '${escJs(a.id)}')"
                 ondragend="handleResearchAreaDragEnd()"
                 onclick="selectResearchArea('${escJs(a.id)}')"
+                style="${activeStyle}"
                 title="${esc(a.name)} [${tplMeta.label}] (${cnt}건) — 클릭: 보기 / 드래그: 순서 변경"
-                class="ra-drag-item group px-2 py-1.5 rounded-lg border cursor-grab active:cursor-grabbing transition-all flex items-center justify-between gap-1 min-w-0 ${isSel ? 'res-area-active shadow-xs' : 'bg-white border-[#E5E0D5] text-[#2C2B28] hover:bg-[#FAF9F5]'}">
+                class="ra-drag-item group px-2 py-1.5 rounded-lg border cursor-grab active:cursor-grabbing transition-all flex items-center justify-between gap-1 min-w-0 ${isSel ? 'shadow-xs' : 'bg-white border-[#E5E0D5] text-[#2C2B28] hover:bg-[#FAF9F5]'}">
                 <div class="flex items-center gap-1 min-w-0 flex-1">
                   <span class="text-[9.5px] text-[#C0BAB0] group-hover:text-[#6B6760] select-none shrink-0 leading-none">⋮⋮</span>
-                  <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${areaDotHex}"></span>
+                  <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${tk.base}"></span>
                   <span class="text-[11px] truncate ${isSel ? 'font-bold' : 'font-medium'}">${esc(a.name)}</span>
                 </div>
                 <div class="flex items-center gap-0.5 shrink-0">
-                  <span class="text-[10px] font-semibold ${isSel ? 'text-[#1D544C]/80' : 'text-[#8C867C]'}">${cnt}</span>
+                  <span class="text-[10px] font-semibold ${isSel ? 'opacity-85' : 'text-[#8C867C]'}">${cnt}</span>
                   <button type="button" onclick="event.stopPropagation(); openResearchAreaEditModal('${escJs(a.id)}')" title="영역 편집 · 삭제"
-                    class="opacity-0 group-hover:opacity-100 px-0.5 rounded text-[10px] text-[#6B6760] hover:text-[#1D544C] hover:bg-white cursor-pointer">✎</button>
+                    class="opacity-0 group-hover:opacity-100 px-0.5 rounded text-[10px] text-[#6B6760] hover:text-[#1E2D5A] hover:bg-white cursor-pointer">✎</button>
                 </div>
               </div>
             `;
           }).join('')
         }
       </div>
-
-      <!-- Subtle Legend -->
-      <div class="pt-1.5 border-t border-[#EFECE4] flex items-center justify-center gap-2.5 text-[9.5px] text-[#8C867C] shrink-0">
-        ${RESEARCH_TEMPLATES.map(t => `
-          <span class="inline-flex items-center gap-1">
-            <span class="w-2 h-2 rounded-full" style="background-color:${t.dotColor}"></span>
-            <span>${t.label}</span>
-          </span>
-        `).join('')}
-      </div>
     </section>
   `;
 
   // =========================================================================
-  // COL 2 (23%): 연구 아카이브 (1열 컴팩트 리스트 · 검색 · 고정 템플릿 빠른 추가)
+  // COL 2 (23%): 연구 아카이브 (1열 컴팩트 리스트 · 검색 · 정렬 · 빠른 추가)
   // =========================================================================
   const quickTpl = activeArea ? safeNormalizeResearchTemplate(activeArea.template) : safeNormalizeResearchTemplate(researchQuickAddTemplate);
   const quickTplMeta = getResearchTemplateMeta(quickTpl);
@@ -577,8 +698,8 @@ function renderResearch() {
     <section class="w-full lg:w-[23%] lg:h-full p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 lg:overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1.5 shrink-0">
         <div class="flex items-center gap-1.5 min-w-0">
-          <h2 class="text-sm font-bold text-[#1D544C] truncate">${esc(archiveTitle)}</h2>
-          ${activeArea ? `<span class="text-[9.5px] font-bold px-1.5 py-[1px] rounded shrink-0 ${quickTplMeta.badgeCls}">${quickTplMeta.label}</span>` : ''}
+          <h2 class="text-sm font-bold text-[#1E2D5A] truncate">${esc(archiveTitle)}</h2>
+          ${activeArea ? `<span class="text-[9.5px] font-bold px-1.5 py-[1px] rounded shrink-0 res-tpl-badge">${quickTplMeta.label}</span>` : ''}
         </div>
         <span class="text-[10.5px] font-semibold text-[#8C867C] shrink-0">${filteredNotes.length}건</span>
       </div>
@@ -587,8 +708,8 @@ function renderResearch() {
       <div class="relative shrink-0">
         <input id="res-search-input" type="text" value="${esc(state.researchSearchQuery || '')}"
           oninput="setResearchSearchQuery(this.value)"
-          placeholder="단원명 · 대단원 · 저자 · 키워드 검색..."
-          class="w-full text-[11px] bg-white border border-[#E5E0D5] rounded-lg pl-2.5 pr-6 py-1.5 text-[#2C2B28] placeholder-[#99948B] focus:outline-none focus:border-[#2E8B7E]" />
+          placeholder="단원명 · 도서명 · 키워드 검색..."
+          class="w-full text-[11px] bg-white border border-[#E5E0D5] rounded-lg pl-2.5 pr-6 py-1.5 text-[#2C2B28] placeholder-[#99948B] focus:outline-none focus:border-[#1E2D5A]" />
         ${state.researchSearchQuery ? `
           <button type="button" onclick="setResearchSearchQuery('')" title="검색어 지우기"
             class="absolute right-1.5 top-1/2 -translate-y-1/2 text-[10.5px] text-[#8C867C] hover:text-[#2C2B28] px-1 cursor-pointer">✕</button>
@@ -600,15 +721,15 @@ function renderResearch() {
         <span class="text-[10px] font-semibold text-[#8C867C]">정렬</span>
         <div class="inline-flex items-center bg-[#F2EFE8] p-0.5 rounded-lg border border-[#E5E0D5]">
           <button type="button" onclick="setResearchSortOrder('title_asc')" title="제목 가나다순(숫자 자연 정렬)"
-            class="px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${sortOrder === 'title_asc' ? 'bg-[#1D544C] text-white shadow-xs' : 'text-[#5E5A53] hover:text-[#1D544C]'}">
+            class="px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${sortOrder === 'title_asc' ? 'bg-[#1E2D5A] text-white shadow-xs' : 'text-[#5E5A53] hover:text-[#1E2D5A]'}">
             ㄱㄴㄷ ↑
           </button>
           <button type="button" onclick="setResearchSortOrder('title_desc')" title="제목 가나다 역순"
-            class="px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${sortOrder === 'title_desc' ? 'bg-[#1D544C] text-white shadow-xs' : 'text-[#5E5A53] hover:text-[#1D544C]'}">
+            class="px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${sortOrder === 'title_desc' ? 'bg-[#1E2D5A] text-white shadow-xs' : 'text-[#5E5A53] hover:text-[#1E2D5A]'}">
             역순 ↓
           </button>
           <button type="button" onclick="setResearchSortOrder('date_desc')" title="날짜 최신순"
-            class="px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${sortOrder === 'date_desc' ? 'bg-[#1D544C] text-white shadow-xs' : 'text-[#5E5A53] hover:text-[#1D544C]'}">
+            class="px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${sortOrder === 'date_desc' ? 'bg-[#1E2D5A] text-white shadow-xs' : 'text-[#5E5A53] hover:text-[#1E2D5A]'}">
             최신
           </button>
         </div>
@@ -617,37 +738,39 @@ function renderResearch() {
       <!-- Quick Add Form -->
       <form onsubmit="addQuickResearchNote(event)" class="bg-white border border-[#E5E0D5] rounded-xl p-1.5 flex items-center gap-1.5 shrink-0">
         ${activeArea ? `
-          <span class="text-[10px] font-bold px-1.5 py-1 rounded-md shrink-0 ${quickTplMeta.badgeCls}" title="[${esc(activeArea.name)}] 고정 양식">${quickTplMeta.label}</span>
+          <span class="text-[10px] font-bold px-1.5 py-1 rounded-md shrink-0 res-tpl-badge" title="[${esc(activeArea.name)}] 고정 양식">${quickTplMeta.label}</span>
         ` : `
-          <button type="button" onclick="cycleQuickResearchTemplate()" title="클릭하여 새 연구 기록 양식 전환 (수업설계 ↔ 도서)"
-            class="text-[10px] font-bold px-1.5 py-1 rounded-md shrink-0 cursor-pointer hover:opacity-85 transition-opacity ${quickTplMeta.badgeCls}">
+          <button type="button" onclick="cycleQuickResearchTemplate()" title="클릭하여 새 연구 기록 양식 전환 (수업설계 → 도서 → 탐구)"
+            class="text-[10px] font-bold px-1.5 py-1 rounded-md shrink-0 cursor-pointer hover:opacity-85 transition-opacity res-tpl-badge">
             ${quickTplMeta.label}
           </button>
         `}
         <input id="res-quick-title" type="text" placeholder="${esc(quickSchema.titlePlaceholder)}"
-          class="flex-1 min-w-0 text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 py-1 focus:outline-none focus:border-[#2E8B7E]" />
-        <button type="submit" class="px-2.5 py-1 rounded-lg bg-[#1D544C] hover:bg-[#153F39] text-white text-[11px] font-semibold cursor-pointer shrink-0">추가</button>
+          class="flex-1 min-w-0 text-xs bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 py-1 focus:outline-none focus:border-[#1E2D5A]" />
+        <button type="submit" class="px-2.5 py-1 rounded-lg bg-[#1E2D5A] hover:bg-[#152144] text-white text-[11px] font-semibold cursor-pointer shrink-0">추가</button>
       </form>
 
-      <!-- 1-Column Single-Line Compact List: 단원명 + 연구 영역(속성) -->
+      <!-- 1-Column Single-Line Compact List: 제목 + 연구 영역 배지 -->
       <div data-scroll-key="research-notes-list" class="flex-1 min-h-[200px] lg:min-h-0 overflow-y-auto paper-scroll space-y-1 pr-0.5">
         ${filteredNotes.length === 0
           ? `<div class="p-6 text-center text-xs text-[#99948B] bg-white border border-[#E5E0D5] rounded-xl">${q ? '검색 조건에 맞는 연구 노트가 없습니다.' : '등록된 연구 노트가 없습니다.'}</div>`
           : filteredNotes.map(n => {
             const isSel = selectedNote && selectedNote.id === n.id;
-            const tpl = getEffectiveResearchTemplate(n, areaByName);
             const aObj = getResearchNoteAreaObj(n, areaByName);
-            const areaCol = getResearchAreaColor(aObj, tpl);
+            const areaCol = getResearchAreaColor(aObj);
             const areaBadge = getColorBadgeAttrs(areaCol);
+            const tk = areaBadge.tokens;
             const areaLabel = String(n.area || '').trim();
+            const cardStyle = isSel ? `background-color:${tk.bg};border-color:${tk.borderStrong};` : '';
 
             return `
               <div onclick="selectResearchNote('${escJs(n.id)}')"
+                style="${cardStyle}"
                 title="${esc(n.title + (areaLabel ? ' · ' + areaLabel : ' · 미배정'))}"
-                class="px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-1.5 min-w-0 ${isSel ? 'res-note-active shadow-xs' : 'bg-white border-[#E5E0D5] hover:bg-[#FAF9F5]'}">
+                class="px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-1.5 min-w-0 ${isSel ? 'shadow-xs' : 'bg-white border-[#E5E0D5] hover:bg-[#FAF9F5]'}">
                 <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                  <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color:${areaBadge.dotHex}"></span>
-                  <span class="text-xs font-bold truncate ${isSel ? 'text-[#174942]' : 'text-[#2C2B28]'}">${esc(n.title)}</span>
+                  <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color:${tk.base}"></span>
+                  <span class="text-xs font-bold truncate" style="${isSel ? `color:${tk.text};` : 'color:#2C2B28;'}">${esc(n.title)}</span>
                 </div>
                 ${areaLabel
                   ? `<span style="${areaBadge.style}" class="px-1.5 py-[1px] rounded text-[9.5px] font-bold shrink-0 max-w-[44%] truncate ${areaBadge.cls}">${esc(areaLabel)}</span>`
@@ -662,14 +785,14 @@ function renderResearch() {
   `;
 
   // =========================================================================
-  // COL 3 (64%): 전용 연구 노트 (2열 분할: 좌 45% : 우 55%, 텍스트 전용)
+  // COL 3 (64%): 빈 상태(기본) / 전용 연구 노트 (2열 분할: 좌 45% : 우 55%)
   // =========================================================================
   let col3Inner = '';
   if (!selectedNote) {
     col3Inner = `
-      <div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex flex-col items-center justify-center text-center gap-2 text-xs text-[#99948B]">
-        <div class="text-sm font-bold text-[#1D544C]">연구 노트를 선택하거나 새로 추가해 보세요</div>
-        <div>좌측에서 영역(예: 세계사_수업설계, 세계사_도서)을 만들고 가운데 목록에서 새 기록을 추가하면 2열 전용 연구 노트가 열립니다.</div>
+      <div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl p-6 flex flex-col items-center justify-center text-center gap-1">
+        <div class="text-sm font-bold text-[#1E2D5A]">선택된 연구 노트가 없습니다</div>
+        <div class="text-xs text-[#8C867C]">가운데 아카이브에서 노트를 선택하거나 새 노트를 추가하세요.</div>
       </div>
     `;
   } else {
@@ -678,27 +801,28 @@ function renderResearch() {
     const tplMeta = getResearchTemplateMeta(noteTpl);
     const schema = getResearchSchema(noteTpl);
     const data = getResearchNoteFields(selectedNote, noteTpl);
+    const noteTokens = computeColorTokens(getResearchAreaColor(noteAreaObj));
 
     col3Inner = `
-      <div class="flex-1 min-h-[520px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 sm:p-3.5 flex flex-col gap-2.5 overflow-hidden">
+      <div style="--res-accent:${noteTokens.base};" class="flex-1 min-h-[520px] lg:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 sm:p-3.5 flex flex-col gap-2.5 overflow-hidden">
         <!-- Compact Header Meta Bar: Area Selector + Fixed Template Badge + Date -->
         <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#EFECE4] shrink-0">
           <div class="flex items-center gap-1.5 min-w-0">
             <select onchange="assignSelectedResearchNoteArea('${escJs(selectedNote.id)}', this.value)"
               title="이 연구 노트가 속할 영역 선택 (영역의 고정 양식으로 자동 전환됩니다)"
-              class="text-xs font-bold bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 py-1 text-[#1D544C] focus:outline-none focus:border-[#2E8B7E] cursor-pointer max-w-[200px]">
+              class="res-focus-input text-xs font-bold bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 py-1 text-[#1E2D5A] focus:outline-none cursor-pointer max-w-[200px]">
               <option value="" ${!noteAreaObj ? 'selected' : ''}>미배정</option>
               ${areas.map(a => `<option value="${esc(a.name)}" ${noteAreaObj && noteAreaObj.id === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
             </select>
 
             ${noteAreaObj ? `
-              <span class="px-2 py-1 rounded-lg text-[10.5px] font-bold shrink-0 ${tplMeta.badgeCls}" title="영역 [${esc(noteAreaObj.name)}]의 고정 템플릿">
+              <span class="px-2 py-1 rounded-lg text-[10.5px] font-bold shrink-0 res-tpl-badge" title="영역 [${esc(noteAreaObj.name)}]의 고정 템플릿">
                 ${tplMeta.label} 양식
               </span>
             ` : `
               <button type="button" onclick="toggleUnassignedResearchTemplate('${escJs(selectedNote.id)}')"
-                title="미배정 상태에서는 클릭하여 양식을 전환할 수 있습니다 (수업설계 ↔ 도서)"
-                class="px-2 py-1 rounded-lg text-[10.5px] font-bold shrink-0 cursor-pointer hover:opacity-85 transition-opacity ${tplMeta.badgeCls}">
+                title="미배정 상태에서는 클릭하여 양식을 전환할 수 있습니다 (수업설계 → 도서 → 탐구)"
+                class="px-2 py-1 rounded-lg text-[10.5px] font-bold shrink-0 cursor-pointer hover:opacity-85 transition-opacity res-tpl-badge">
                 ${tplMeta.label} 양식 ⇄
               </button>
             `}
@@ -707,29 +831,30 @@ function renderResearch() {
           <div class="flex items-center gap-2 shrink-0">
             <input type="date" value="${selectedNote.date || TODAY_STR}"
               onchange="updateSelectedResearchNoteMeta('${escJs(selectedNote.id)}', 'date', this.value, true)"
-              class="text-[11px] bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 py-1 text-[#4E4A43] focus:outline-none focus:border-[#2E8B7E]" />
+              class="res-focus-input text-[11px] bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 py-1 text-[#4E4A43] focus:outline-none" />
           </div>
         </div>
 
         <!-- 2-COLUMN RESEARCH WORKSPACE (Left 45% : Right 55%) -->
         <div class="flex-1 min-h-0 flex flex-col lg:flex-row gap-3 overflow-y-auto lg:overflow-hidden paper-scroll">
-          <!-- LEFT COLUMN (45%): Title + Curriculum / Book Structure -->
+          <!-- LEFT COLUMN (45%) -->
           <div data-scroll-key="research-left-col" class="w-full lg:w-[45%] flex flex-col gap-2 min-h-[340px] lg:min-h-0 lg:overflow-y-auto paper-scroll lg:pr-2.5 lg:border-r border-[#EFECE4]">
             <div class="shrink-0 space-y-1">
-              <label class="block text-[11px] font-bold text-[#1D544C]">${esc(schema.titleLabel)}</label>
+              <label class="block text-[11px] font-bold" style="color:${noteTokens.text};">${esc(schema.titleLabel)}</label>
               <input id="res-detail-title" type="text" value="${esc(selectedNote.title)}"
                 oninput="updateSelectedResearchNoteMeta('${escJs(selectedNote.id)}', 'title', this.value, false)"
                 onchange="updateSelectedResearchNoteMeta('${escJs(selectedNote.id)}', 'title', this.value, true)"
                 placeholder="${esc(schema.titlePlaceholder)}"
-                class="w-full h-[34px] text-sm font-bold text-[#174942] bg-[#F5FBF9] border border-[#BFE2DC] rounded-lg px-2.5 focus:outline-none focus:border-[#2E8B7E]" />
+                style="background-color:${noteTokens.bg};border-color:${noteTokens.border};color:${noteTokens.text};"
+                class="res-focus-input w-full h-[34px] text-sm font-bold border rounded-lg px-2.5 focus:outline-none" />
             </div>
 
-            ${renderResearchFieldListHtml(selectedNote.id, schema.leftFields, data)}
+            ${renderResearchFieldListHtml(selectedNote, schema.leftFields, data, noteTokens)}
           </div>
 
-          <!-- RIGHT COLUMN (55%): Lesson Implementation / Book Reflection & Curriculum Link -->
+          <!-- RIGHT COLUMN (55%) -->
           <div class="w-full lg:w-[55%] flex flex-col gap-2 min-h-[340px] lg:min-h-0 lg:overflow-hidden">
-            ${renderResearchFieldListHtml(selectedNote.id, schema.rightFields, data)}
+            ${renderResearchFieldListHtml(selectedNote, schema.rightFields, data, noteTokens)}
           </div>
         </div>
 
@@ -740,7 +865,7 @@ function renderResearch() {
             <button type="button" onclick="deleteSelectedResearchNote('${escJs(selectedNote.id)}')"
               class="px-3 py-1 rounded-lg text-[11px] font-semibold text-[#C85A53] hover:bg-[#FCEAE8] cursor-pointer">삭제</button>
             <button type="button" onclick="saveToastResearchNoteDetail('${escJs(selectedNote.id)}')"
-              class="px-4 py-1 rounded-lg bg-[#1D544C] hover:bg-[#153F39] text-white text-[11px] font-semibold cursor-pointer">저장</button>
+              class="px-4 py-1 rounded-lg bg-[#1E2D5A] hover:bg-[#152144] text-white text-[11px] font-semibold cursor-pointer">저장</button>
           </div>
         </div>
       </div>
@@ -761,10 +886,11 @@ function renderResearch() {
 }
 
 // =========================================================================
-// RESEARCH AREA CRUD, DRAG REORDERING & NOTION SYNC
+// RESEARCH AREA CRUD, DRAG REORDERING & DRIVE SYNC
 // =========================================================================
 function toggleResearchAreaAddForm() {
   researchAreaAddOpen = !researchAreaAddOpen;
+  if (researchAreaAddOpen) researchNewAreaColor = DEFAULT_COLOR_HEX;
   renderAll();
   if (researchAreaAddOpen) {
     requestAnimationFrame(() => document.getElementById('ra-quick-name')?.focus());
@@ -773,7 +899,6 @@ function toggleResearchAreaAddForm() {
 
 function pickNewResearchAreaTemplate(tplId) {
   researchNewAreaTemplate = safeNormalizeResearchTemplate(tplId);
-  researchNewAreaColor = researchNewAreaTemplate === '도서' ? '#D97736' : '#2E8B7E';
   renderAll();
   requestAnimationFrame(() => document.getElementById('ra-quick-name')?.focus());
 }
@@ -783,7 +908,7 @@ async function syncResearchAreasToDrive(extraPayload = {}) {
   const areas = safeNormalizeResearchAreas(state.researchAreas);
   try {
     const res = await callGasApi('syncResearchAreas', {
-      areas: areas.map(a => ({ id: a.id, name: a.name, template: a.template, color: getResearchAreaColor(a, a.template) })),
+      areas: areas.map(a => ({ id: a.id, name: a.name, template: a.template, color: getResearchAreaColor(a) })),
       ...extraPayload,
     });
     if (res && Array.isArray(res.researchAreas)) {
@@ -795,7 +920,7 @@ async function syncResearchAreasToDrive(extraPayload = {}) {
         const srv = serverByName.get(localA.name);
         if (srv && !seen.has(srv.name)) {
           if (localA.id !== srv.id) oldToNewId.set(localA.id, srv.id);
-          updated.push({ id: srv.id, name: srv.name, template: localA.template, color: getResearchAreaColor(localA, localA.template) });
+          updated.push({ id: srv.id, name: srv.name, template: localA.template, color: getResearchAreaColor(localA) });
           seen.add(srv.name);
         }
       });
@@ -806,7 +931,7 @@ async function syncResearchAreasToDrive(extraPayload = {}) {
             id: srv.id,
             name: srv.name,
             template: _t,
-            color: getResearchAreaColor(srv, _t),
+            color: getResearchAreaColor(srv),
           });
           seen.add(srv.name);
         }
@@ -840,9 +965,12 @@ function submitQuickResearchArea(e) {
   const prevAreas = deepClone(state.researchAreas);
   const prevSelId = state.selectedResearchAreaId;
   const tpl = safeNormalizeResearchTemplate(researchNewAreaTemplate);
-  const colInp = document.getElementById('ra-quick-color'); const colVal = colInp ? normalizeHexColor(colInp.value) : researchNewAreaColor; const newArea = { id: 'ra-' + Date.now(), name, template: tpl, color: colVal };
+  const colInp = document.getElementById('ra-quick-color');
+  const colVal = colInp ? normalizeHexColor(colInp.value) : researchNewAreaColor;
+  const newArea = { id: 'ra-' + Date.now(), name, template: tpl, color: colVal };
   state.researchAreas.unshift(newArea);
   state.selectedResearchAreaId = newArea.id;
+  state.selectedResearchNoteId = null;
   researchAreaAddOpen = false;
   const nextAreas = deepClone(state.researchAreas);
 
@@ -874,24 +1002,8 @@ function submitQuickResearchArea(e) {
 
 function selectResearchArea(areaId) {
   state.selectedResearchAreaId = areaId || '';
+  state.selectedResearchNoteId = null;
   if (typeof scrollResetKeys !== 'undefined') scrollResetKeys.add('research-notes-list');
-
-  const areas = safeNormalizeResearchAreas(state.researchAreas);
-  const areaById = new Map(areas.map(a => [a.id, a]));
-  const areaByName = new Map(areas.map(a => [a.name, a]));
-  const isUnassigned = state.selectedResearchAreaId === '__UNASSIGNED__';
-  const activeArea = (!isUnassigned && state.selectedResearchAreaId) ? (areaById.get(state.selectedResearchAreaId) || null) : null;
-
-  const matched = sortResearchNotes((state.researchNotes || []).filter(n => {
-    const aObj = getResearchNoteAreaObj(n, areaByName);
-    if (isUnassigned) return !aObj;
-    if (activeArea) return Boolean(aObj && aObj.id === activeArea.id);
-    return true;
-  }), safeNormalizeResearchSortOrder(state.researchSortOrder));
-
-  if (matched.length > 0 && !matched.some(n => n.id === state.selectedResearchNoteId)) {
-    state.selectedResearchNoteId = matched[0].id;
-  }
   saveState();
   renderAll();
 }
@@ -899,8 +1011,9 @@ function selectResearchArea(areaId) {
 function openResearchAreaEditModal(areaId) {
   const area = safeNormalizeResearchAreas(state.researchAreas).find(a => a.id === areaId);
   if (!area) return;
+  const curCol = getResearchAreaColor(area);
 
-  document.getElementById('modal-subtitle').textContent = '영역 이름이나 고정 템플릿을 변경할 수 있습니다. 삭제해도 내부 기록은 미배정으로 유지됩니다.';
+  document.getElementById('modal-subtitle').textContent = '영역 이름, 고정 템플릿, 영역 색상을 변경할 수 있습니다. 삭제해도 내부 기록은 미배정으로 유지됩니다.';
   document.getElementById('modal-title').textContent = '연구 영역 편집';
 
   document.getElementById('modal-body').innerHTML = `
@@ -908,16 +1021,16 @@ function openResearchAreaEditModal(areaId) {
       <div>
         <label class="block text-[11px] font-bold text-[#6B6760] mb-1">영역 이름</label>
         <input id="ra-edit-name" type="text" required value="${esc(area.name)}"
-          placeholder="예: 세계사_수업설계, 세계사_도서"
-          class="w-full text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#2E8B7E]" />
+          placeholder="예: 세계사_수업설계, 세계사_도서, 교과_탐구"
+          class="w-full text-xs bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#1E2D5A]" />
       </div>
       <div>
         <label class="block text-[11px] font-bold text-[#6B6760] mb-1.5">고정 템플릿</label>
         <input id="ra-edit-tpl" type="hidden" value="${esc(area.template)}" />
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid grid-cols-3 gap-2">
           ${RESEARCH_TEMPLATES.map(t => `
             <button type="button" data-ra-tpl="${t.id}" onclick="pickEditResearchAreaTemplate('${t.id}')"
-              class="ra-edit-tpl-btn py-2 rounded-lg text-xs font-bold border cursor-pointer transition-all ${area.template === t.id ? 'bg-[#1D544C] text-white border-[#1D544C]' : 'bg-white text-[#4E4A43] border-[#E5E0D5] hover:bg-[#F6F4EE]'}">
+              class="ra-edit-tpl-btn py-2 rounded-lg text-xs font-bold border cursor-pointer transition-all ${area.template === t.id ? 'bg-[#1E2D5A] text-white border-[#1E2D5A]' : 'bg-white text-[#4E4A43] border-[#E5E0D5] hover:bg-[#F6F4EE]'}">
               ${t.label}
             </button>
           `).join('')}
@@ -926,23 +1039,22 @@ function openResearchAreaEditModal(areaId) {
       <div>
         <div class="flex items-center justify-between mb-1.5">
           <label class="text-[11px] font-bold text-[#6B6760]">영역 색상</label>
-          <label class="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-[#1D544C] cursor-pointer">
-            <input id="ra-edit-color-hex" type="color" value="${getColorDotHex(getResearchAreaColor(area, area.template))}"
+          <label class="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-[#1E2D5A] cursor-pointer">
+            <input id="ra-edit-color-hex" type="color" value="${getColorDotHex(curCol)}"
               oninput="pickEditResearchAreaColor(this.value)"
               class="diary-color-input w-6 h-6" />
-            <span id="ra-edit-color-label">${esc(getColorDotHex(getResearchAreaColor(area, area.template)))}</span>
+            <span id="ra-edit-color-label">${esc(getColorDotHex(curCol))}</span>
           </label>
         </div>
-        <input id="ra-edit-color" type="hidden" value="${esc(getResearchAreaColor(area, area.template))}" />
+        <input id="ra-edit-color" type="hidden" value="${esc(getColorDotHex(curCol))}" />
         <div class="grid grid-cols-5 gap-1.5">
           ${COLOR_PRESETS.map(c => {
             const b = getColorBadgeAttrs(c.id);
-            const curCol = getResearchAreaColor(area, area.template);
-            const isSel = String(curCol).toUpperCase() === String(c.id).toUpperCase();
+            const isSel = isSameColorVal(curCol, c.id);
             return `
               <button type="button" data-ra-color="${c.id}" onclick="pickEditResearchAreaColor('${c.id}')"
                 style="${b.style}"
-                class="ra-edit-color-btn px-2 py-1 rounded-lg text-[10.5px] font-bold text-center cursor-pointer transition-all ${b.cls} ${isSel ? 'ring-2 ring-[#1D544C]' : 'hover:opacity-85'}">
+                class="ra-edit-color-btn px-2 py-1 rounded-lg text-[10.5px] font-bold text-center cursor-pointer transition-all ${b.cls} ${isSel ? 'ring-2 ring-[#1E2D5A]' : 'hover:opacity-85'}">
                 ${c.label}
               </button>
             `;
@@ -956,7 +1068,7 @@ function openResearchAreaEditModal(areaId) {
     <button type="button" onclick="deleteResearchArea('${escJs(area.id)}'); closeModal();" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#C85A53] hover:bg-[#FCEAE8] cursor-pointer">삭제</button>
     <div class="flex items-center gap-1.5">
       <button type="button" onclick="closeModal()" class="px-3 py-1.5 rounded-lg text-xs text-[#6B6760] hover:bg-[#EAE6DC] cursor-pointer">취소</button>
-      <button type="button" onclick="document.getElementById('res-area-edit-form')?.requestSubmit()" class="px-3.5 py-1.5 rounded-lg bg-[#1D544C] text-white text-xs font-semibold cursor-pointer">저장</button>
+      <button type="button" onclick="document.getElementById('res-area-edit-form')?.requestSubmit()" class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">저장</button>
     </div>
   `;
 
@@ -973,22 +1085,22 @@ function pickEditResearchAreaTemplate(tplId) {
   if (hidden) hidden.value = clean;
   document.querySelectorAll('.ra-edit-tpl-btn').forEach(btn => {
     const isSel = btn.getAttribute('data-ra-tpl') === clean;
-    btn.className = `ra-edit-tpl-btn py-2 rounded-lg text-xs font-bold border cursor-pointer transition-all ${isSel ? 'bg-[#1D544C] text-white border-[#1D544C]' : 'bg-white text-[#4E4A43] border-[#E5E0D5] hover:bg-[#F6F4EE]'}`;
+    btn.className = `ra-edit-tpl-btn py-2 rounded-lg text-xs font-bold border cursor-pointer transition-all ${isSel ? 'bg-[#1E2D5A] text-white border-[#1E2D5A]' : 'bg-white text-[#4E4A43] border-[#E5E0D5] hover:bg-[#F6F4EE]'}`;
   });
 }
 
 function pickEditResearchAreaColor(colorVal) {
-  const clean = isHexColor(colorVal) ? normalizeHexColor(colorVal) : colorVal;
+  const clean = resolveColorHex(colorVal, DEFAULT_COLOR_HEX);
   const hidden = document.getElementById('ra-edit-color');
   if (hidden) hidden.value = clean;
   const hexInp = document.getElementById('ra-edit-color-hex');
-  if (hexInp) hexInp.value = getColorDotHex(clean);
+  if (hexInp) hexInp.value = clean;
   const lbl = document.getElementById('ra-edit-color-label');
-  if (lbl) lbl.textContent = getColorDotHex(clean);
+  if (lbl) lbl.textContent = clean;
   document.querySelectorAll('.ra-edit-color-btn').forEach(btn => {
-    const isSel = String(btn.getAttribute('data-ra-color') || '').toUpperCase() === String(clean || '').toUpperCase();
+    const isSel = isSameColorVal(btn.getAttribute('data-ra-color'), clean);
     btn.classList.toggle('ring-2', isSel);
-    btn.classList.toggle('ring-[#1D544C]', isSel);
+    btn.classList.toggle('ring-[#1E2D5A]', isSel);
   });
 }
 
@@ -996,7 +1108,7 @@ function saveResearchAreaEditModal(e, areaId) {
   e.preventDefault();
   const nextName = (document.getElementById('ra-edit-name')?.value || '').trim();
   const nextTpl = safeNormalizeResearchTemplate(document.getElementById('ra-edit-tpl')?.value);
-  const nextColor = document.getElementById('ra-edit-color')?.value || (nextTpl === '도서' ? '#D97736' : '#2E8B7E');
+  const nextColor = resolveColorHex(document.getElementById('ra-edit-color')?.value, DEFAULT_COLOR_HEX);
   if (!nextName) return;
 
   const areas = safeNormalizeResearchAreas(state.researchAreas);
@@ -1009,8 +1121,8 @@ function saveResearchAreaEditModal(e, areaId) {
 
   const prevName = target.name;
   const prevTpl = target.template;
-  const prevColor = getResearchAreaColor(target, prevTpl);
-  if (prevName === nextName && prevTpl === nextTpl && prevColor === nextColor) {
+  const prevColor = getResearchAreaColor(target);
+  if (prevName === nextName && prevTpl === nextTpl && isSameColorVal(prevColor, nextColor)) {
     closeModal();
     return;
   }
@@ -1021,12 +1133,10 @@ function saveResearchAreaEditModal(e, areaId) {
   target.color = nextColor;
   state.researchAreas = areas;
 
-  const affectedNotes = [];
   state.researchNotes.forEach(n => {
     if (n.area === prevName) {
       n.area = nextName;
       n.template = nextTpl;
-      affectedNotes.push(n);
     }
   });
   const nextAreas = deepClone(areas);
@@ -1090,7 +1200,10 @@ function deleteResearchArea(areaId) {
   state.researchNotes.forEach(n => {
     if (n.area === target.name) n.area = '';
   });
-  if (state.selectedResearchAreaId === areaId) state.selectedResearchAreaId = '';
+  if (state.selectedResearchAreaId === areaId) {
+    state.selectedResearchAreaId = '';
+    state.selectedResearchNoteId = null;
+  }
 
   const nextAreas = deepClone(state.researchAreas);
   saveState();
@@ -1123,7 +1236,10 @@ function deleteResearchArea(areaId) {
       state.researchNotes.forEach(n => {
         if (affSet.has(n.id)) n.area = '';
       });
-      if (state.selectedResearchAreaId === areaId) state.selectedResearchAreaId = '';
+      if (state.selectedResearchAreaId === areaId) {
+        state.selectedResearchAreaId = '';
+        state.selectedResearchNoteId = null;
+      }
       saveState();
       syncAuxStateDebounced();
       renderAll();
@@ -1154,18 +1270,18 @@ function handleResearchAreaDragOver(e, targetAreaId) {
   const isAfter = (e.clientY - rect.top) > (rect.height / 2);
   researchAreaDropPos = isAfter ? 'after' : 'before';
 
-  e.currentTarget.classList.remove('border-t-2', 'border-t-[#1D544C]', 'border-b-2', 'border-b-[#1D544C]');
-  if (isAfter) e.currentTarget.classList.add('border-b-2', 'border-b-[#1D544C]');
-  else e.currentTarget.classList.add('border-t-2', 'border-t-[#1D544C]');
+  e.currentTarget.classList.remove('border-t-2', 'border-t-[#1E2D5A]', 'border-b-2', 'border-b-[#1E2D5A]');
+  if (isAfter) e.currentTarget.classList.add('border-b-2', 'border-b-[#1E2D5A]');
+  else e.currentTarget.classList.add('border-t-2', 'border-t-[#1E2D5A]');
 }
 
 function handleResearchAreaDragLeave(e) {
-  e.currentTarget.classList.remove('border-t-2', 'border-t-[#1D544C]', 'border-b-2', 'border-b-[#1D544C]');
+  e.currentTarget.classList.remove('border-t-2', 'border-t-[#1E2D5A]', 'border-b-2', 'border-b-[#1E2D5A]');
 }
 
 function handleResearchAreaDrop(e, targetAreaId) {
   e.preventDefault();
-  e.currentTarget.classList.remove('border-t-2', 'border-t-[#1D544C]', 'border-b-2', 'border-b-[#1D544C]');
+  e.currentTarget.classList.remove('border-t-2', 'border-t-[#1E2D5A]', 'border-b-2', 'border-b-[#1E2D5A]');
   const srcId = draggedResearchAreaId || e.dataTransfer.getData('text/plain');
   draggedResearchAreaId = null;
   if (!srcId || srcId === targetAreaId) return;
@@ -1208,7 +1324,7 @@ function handleResearchAreaDrop(e, targetAreaId) {
 function handleResearchAreaDragEnd() {
   draggedResearchAreaId = null;
   document.querySelectorAll('.ra-drag-item').forEach(el => {
-    el.classList.remove('opacity-50', 'border-t-2', 'border-t-[#1D544C]', 'border-b-2', 'border-b-[#1D544C]');
+    el.classList.remove('opacity-50', 'border-t-2', 'border-t-[#1E2D5A]', 'border-b-2', 'border-b-[#1E2D5A]');
   });
 }
 
@@ -1241,6 +1357,7 @@ function setResearchSortOrder(order) {
   const next = safeNormalizeResearchSortOrder(order);
   if (state.researchSortOrder === next) return;
   state.researchSortOrder = next;
+  state.selectedResearchNoteId = null;
   if (typeof scrollResetKeys !== 'undefined') scrollResetKeys.add('research-notes-list');
   saveState();
   syncAuxStateDebounced();
@@ -1315,6 +1432,7 @@ async function addQuickResearchNote(e) {
     area: areaName,
     template,
     title,
+    photos: [],
     body: '',
   };
 
@@ -1333,7 +1451,8 @@ async function addQuickResearchNote(e) {
           (newNote.body || '') !== (res.note.body || '') ||
           (newNote.date || '') !== (res.note.date || '') ||
           (newNote.area || '') !== (res.note.area || '') ||
-          (newNote.template || '') !== (res.note.template || '');
+          (newNote.template || '') !== (res.note.template || '') ||
+          (Array.isArray(newNote.photos) && newNote.photos.some(Boolean));
 
         newNote.id = res.note.id || newNote.id;
         if (res.note.notionPageId) newNote.notionPageId = res.note.notionPageId;
@@ -1390,7 +1509,8 @@ function toggleUnassignedResearchTemplate(noteId) {
   const note = state.researchNotes.find(x => x.id === noteId);
   if (!note) return;
   const prevTpl = safeNormalizeResearchTemplate(note.template);
-  const nextTpl = prevTpl === '수업설계' ? '도서' : '수업설계';
+  const idx = RESEARCH_TEMPLATES.findIndex(t => t.id === prevTpl);
+  const nextTpl = RESEARCH_TEMPLATES[(idx + 1) % RESEARCH_TEMPLATES.length].id;
   const prevBody = note.body || '';
 
   note.template = nextTpl;
@@ -1520,7 +1640,12 @@ async function saveToastResearchNoteDetail(id) {
 
   const syncFields = (fields) => {
     (fields || []).forEach(f => {
-      if (f.type === 'hashtags') {
+      if (f.type === 'book_meta_photo') {
+        ['저자', '출판사', '출간일'].forEach(k => {
+          const el = document.getElementById(`res-field-${k}`);
+          if (el) data[k] = el.value;
+        });
+      } else if (f.type === 'hashtags') {
         const hInp = document.getElementById('res-hash-input');
         if (hInp && hInp.value.trim()) {
           const tags = parseResearchHashtags(data[f.key]);
@@ -1529,12 +1654,12 @@ async function saveToastResearchNoteDetail(id) {
           });
           data[f.key] = formatResearchHashtags(tags);
         }
-      } else if (f.type === 'split_textareas') {
+      } else if (f.type === 'split_textareas' || f.type === 'vstack_textareas') {
         (f.items || []).forEach(sub => {
           const el = document.getElementById(`res-field-${sub.key}`);
           if (el) data[sub.key] = el.value;
         });
-      } else {
+      } else if (f.key) {
         const el = document.getElementById(`res-field-${f.key}`);
         if (el) data[f.key] = el.value;
       }
@@ -1579,7 +1704,7 @@ async function deleteSelectedResearchNote(id) {
   const applyLocalDelete = () => {
     state.researchNotes = state.researchNotes.filter(x => x.id !== currentRef.id);
     if (state.selectedResearchNoteId === currentRef.id) {
-      state.selectedResearchNoteId = state.researchNotes[0]?.id || null;
+      state.selectedResearchNoteId = null;
     }
     saveState();
     renderAll();
@@ -1624,3 +1749,230 @@ async function deleteSelectedResearchNote(id) {
     onAction: () => undoByEntryId(entryId),
   });
 }
+
+// =========================================================================
+// RESEARCH PHOTO UPLOAD (다이어리_연구_사진), SLOT REMOVE & LIGHTBOX POPUP
+// =========================================================================
+function triggerResearchPhotoPicker(slotIdx) {
+  const inp = document.getElementById(`res-photo-file-${slotIdx}`);
+  if (inp) {
+    inp.value = '';
+    inp.click();
+  }
+}
+
+function handleResearchPhotoFileChange(e, noteId, slotIdx, totalSlots) {
+  const file = Array.from(e.target?.files || []).find(f => String(f.type || '').startsWith('image/'));
+  if (!file) return;
+  attachResearchPhotoToSlot(noteId, slotIdx, file, totalSlots);
+}
+
+function handleResearchPhotoDragOver(e) {
+  if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  e.currentTarget.classList.add('ring-2', 'ring-[#1E2D5A]', 'bg-[#EEF3FA]', 'border-dashed');
+}
+
+function handleResearchPhotoDragLeave(e) {
+  e.currentTarget.classList.remove('ring-2', 'ring-[#1E2D5A]', 'bg-[#EEF3FA]', 'border-dashed');
+}
+
+function handleResearchPhotoDrop(e, noteId, slotIdx, totalSlots) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('ring-2', 'ring-[#1E2D5A]', 'bg-[#EEF3FA]', 'border-dashed');
+  const file = Array.from(e.dataTransfer?.files || []).find(f => String(f.type || '').startsWith('image/'));
+  if (!file) {
+    showToast('이미지 파일(JPG, PNG, WEBP 등)만 첨부할 수 있습니다', true);
+    return;
+  }
+  attachResearchPhotoToSlot(noteId, slotIdx, file, totalSlots);
+}
+
+async function attachResearchPhotoToSlot(noteId, slotIdx, file, totalSlots) {
+  const note = state.researchNotes.find(x => x.id === noteId);
+  if (!note || !file) return;
+  if (researchPhotoUploadingKey) {
+    showToast('이전 사진을 업로드하는 중입니다. 잠시만 기다려 주세요.');
+    return;
+  }
+
+  const prevPhotos = deepClone(getResearchPhotoSlots(note, totalSlots));
+  const isLive = isLiveMode();
+
+  try {
+    researchPhotoUploadingKey = `${noteId}::${slotIdx}`;
+    renderAll();
+
+    const compressed = await compressImageFileToJpeg(file, isLive ? 1280 : 840, isLive ? 0.82 : 0.72);
+    let photoItem;
+    if (!isLive) {
+      photoItem = { url: compressed.dataUrl, resolvedUrl: compressed.dataUrl };
+    } else {
+      const res = await callGasApi('uploadResearchPhoto', {
+        fileName: compressed.fileName,
+        mimeType: compressed.mimeType,
+        base64: compressed.base64,
+        noteTitle: note.title || '연구사진',
+        noteDate: note.date || TODAY_STR,
+      });
+      const uploadedUrl = String(res?.photoUrl || res?.url || '').trim();
+      if (!uploadedUrl) throw new Error('드라이브에서 사진 URL을 받지 못했습니다.');
+      photoItem = { url: uploadedUrl, resolvedUrl: uploadedUrl };
+    }
+
+    setResearchPhotoSlot(note, slotIdx, photoItem, totalSlots);
+    const nextPhotos = deepClone(note.photos);
+    researchPhotoUploadingKey = null;
+
+    saveState('사진이 다이어리_연구_사진 폴더에 첨부되었습니다');
+    renderAll();
+    if (isLive) await pushResearchNoteUpdate(note);
+
+    pushUndoEntry({
+      label: `연구 [${note.title}] 사진 첨부`,
+      undo: () => {
+        note.photos = deepClone(prevPhotos);
+        saveState();
+        renderAll();
+        scheduleDebouncedSync(`research::${note.id}`, () => pushResearchNoteUpdate(note), 300);
+      },
+      redo: () => {
+        note.photos = deepClone(nextPhotos);
+        saveState();
+        renderAll();
+        scheduleDebouncedSync(`research::${note.id}`, () => pushResearchNoteUpdate(note), 300);
+      },
+    });
+  } catch (err) {
+    console.error('연구 사진 첨부 실패:', err);
+    note.photos = prevPhotos;
+    researchPhotoUploadingKey = null;
+    renderAll();
+    showToast('사진 첨부 실패: ' + String(err?.message || err), true);
+  }
+}
+
+function removeResearchPhotoSlot(noteId, slotIdx, totalSlots) {
+  const note = state.researchNotes.find(x => x.id === noteId);
+  if (!note) return;
+  const prevPhotos = deepClone(getResearchPhotoSlots(note, totalSlots));
+  if (!prevPhotos[slotIdx]) return;
+
+  setResearchPhotoSlot(note, slotIdx, null, totalSlots);
+  const nextPhotos = deepClone(note.photos);
+  saveState();
+  renderAll();
+  scheduleDebouncedSync(`research::${note.id}`, () => pushResearchNoteUpdate(note), 300);
+
+  const entryId = pushUndoEntry({
+    label: `연구 [${note.title}] 사진 삭제`,
+    undo: () => {
+      note.photos = deepClone(prevPhotos);
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`research::${note.id}`, () => pushResearchNoteUpdate(note), 300);
+    },
+    redo: () => {
+      note.photos = deepClone(nextPhotos);
+      saveState();
+      renderAll();
+      scheduleDebouncedSync(`research::${note.id}`, () => pushResearchNoteUpdate(note), 300);
+    },
+  });
+
+  showToast('사진이 제거되었습니다', {
+    duration: 4500,
+    actionLabel: '실행 취소',
+    onAction: () => undoByEntryId(entryId),
+  });
+}
+
+function openResearchPhotoLightbox(noteId, startSlotIdx, totalSlots) {
+  const note = state.researchNotes.find(x => x.id === noteId);
+  if (!note) return;
+  const slots = getResearchPhotoSlots(note, totalSlots);
+  const filled = slots
+    .map((item, idx) => (item ? { slotIdx: idx, ...item } : null))
+    .filter(Boolean);
+  if (filled.length === 0) return;
+
+  let curPos = Math.max(0, filled.findIndex(x => x.slotIdx === startSlotIdx));
+
+  const renderLightbox = () => {
+    const item = filled[curPos];
+    const src = item.resolvedUrl || item.url;
+    const subLabel = totalSlots > 1 ? `참고사진 ${item.slotIdx + 1} (${curPos + 1} / ${filled.length})` : '책 사진';
+    document.getElementById('modal-subtitle').textContent = `${note.date || ''} · ${subLabel}`;
+    document.getElementById('modal-title').textContent = note.title || '연구 사진';
+    document.getElementById('modal-body').innerHTML = `
+      <div class="relative flex items-center justify-center bg-[#F2EFE8] rounded-xl overflow-hidden min-h-[280px] max-h-[60vh]">
+        <img src="${esc(src)}" alt="${esc(note.title)}" class="max-h-[60vh] max-w-full object-contain" />
+        ${filled.length > 1 ? `
+          <button type="button" onclick="window._resLbStep(-1)" class="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white text-base font-bold flex items-center justify-center cursor-pointer">‹</button>
+          <button type="button" onclick="window._resLbStep(1)" class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white text-base font-bold flex items-center justify-center cursor-pointer">›</button>
+        ` : ''}
+      </div>
+      ${filled.length > 1 ? `
+        <div class="flex items-center gap-1.5 overflow-x-auto paper-scroll pt-1">
+          ${filled.map((p, i) => `
+            <button type="button" onclick="window._resLbJump(${i})"
+              class="w-12 h-12 rounded-lg overflow-hidden border shrink-0 cursor-pointer transition-all ${i === curPos ? 'border-[#1E2D5A] ring-2 ring-[#1E2D5A]/50' : 'border-[#E5E0D5] opacity-70 hover:opacity-100'}">
+              <img src="${esc(p.resolvedUrl || p.url)}" class="w-full h-full object-cover" />
+            </button>
+          `).join('')}
+        </div>
+      ` : ''}
+    `;
+    document.getElementById('modal-footer').innerHTML = `
+      <div class="flex items-center gap-2">
+        ${!item.url.startsWith('data:') ? `<a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#F2EFE8] text-[11px] font-semibold text-[#1E2D5A]">새 창에서 원본 열기 ↗</a>` : ''}
+        <button type="button" onclick="closeModal(); triggerResearchPhotoPicker(${item.slotIdx});" class="px-2.5 py-1 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#F2EFE8] text-[11px] font-semibold text-[#4E4A43] cursor-pointer">교체</button>
+        <button type="button" onclick="removeResearchPhotoSlot('${escJs(note.id)}', ${item.slotIdx}, ${totalSlots}); closeModal();" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[#C85A53] hover:bg-[#FCEAE8] cursor-pointer">이 사진 삭제</button>
+      </div>
+      <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg bg-[#1E2D5A] text-white text-xs font-semibold cursor-pointer">닫기</button>
+    `;
+  };
+
+  window._resLbStep = (delta) => {
+    curPos = (curPos + delta + filled.length) % filled.length;
+    renderLightbox();
+  };
+  window._resLbJump = (i) => {
+    curPos = i;
+    renderLightbox();
+  };
+
+  renderLightbox();
+  showModal();
+}
+
+// Ctrl+V clipboard image paste support on Research tab (도서: 책 사진 / 탐구: 빈 참고사진 칸)
+document.addEventListener('paste', (e) => {
+  if (typeof state === 'undefined' || state.activeTab !== 'research') return;
+  if (!state.selectedResearchNoteId) return;
+  const note = state.researchNotes.find(x => x.id === state.selectedResearchNoteId);
+  if (!note) return;
+  const items = Array.from(e.clipboardData?.items || []);
+  const imgFile = items
+    .filter(it => String(it.type || '').startsWith('image/'))
+    .map(it => it.getAsFile())
+    .find(Boolean);
+  if (!imgFile) return;
+
+  const areaByName = new Map(safeNormalizeResearchAreas(state.researchAreas).map(a => [a.name, a]));
+  const tpl = getEffectiveResearchTemplate(note, areaByName);
+  if (tpl === '도서') {
+    e.preventDefault();
+    attachResearchPhotoToSlot(note.id, 0, imgFile, 1);
+  } else if (tpl === '탐구') {
+    e.preventDefault();
+    const slots = getResearchPhotoSlots(note, 3);
+    const emptyIdx = slots.findIndex(x => !x);
+    if (emptyIdx === -1) {
+      showToast('참고사진 3칸이 모두 채워져 있습니다. 교체할 칸을 클릭하거나 삭제 후 붙여넣으세요.');
+      return;
+    }
+    attachResearchPhotoToSlot(note.id, emptyIdx, imgFile, 3);
+  }
+});

@@ -123,25 +123,8 @@ body {
 .chip-공휴일 { background-color: #FCEAE8; color: #A8322B; border-left: 2.5px solid #C85A53; }
 .chip-생일 { background-color: #F1ECF8; color: #4A3373; border-left: 2.5px solid #7C5DB8; }
 
-/* Default Subject timetable chips */
-.subj-세계사 { background-color: #E7F2EC; color: #225438; }
-.subj-통합사회 { background-color: #E8EFFA; color: #1E2D5A; }
-.subj-논술 { background-color: #F1ECF8; color: #4A3373; }
-.subj-근무 { background-color: #FCECF0; color: #8C2D46; border: 1px solid #F2CFD8; }
+/* Free-period dashed timetable cell (all other colors use unified RGB tokens in core.js) */
 .subj-공강 { background-color: #F3F0E9; color: #7C776E; border: 1px dashed #D5CFC2; }
-.subj-기타 { background-color: #F3F0E9; color: #5E5A53; }
-
-/* Named Tag Palette (Legacy + Custom HEX Compatible) */
-.wcat-default { background-color: #F4F3F0; color: #4E4A43; border: 1px solid #E2DFD7; }
-.wcat-gray { background-color: #ECEAE6; color: #4A4741; border: 1px solid #D8D4CC; }
-.wcat-brown { background-color: #F3EAE4; color: #6B4732; border: 1px solid #E2D1C6; }
-.wcat-orange { background-color: #FDEEE2; color: #8C4718; border: 1px solid #F2D3BA; }
-.wcat-yellow { background-color: #FBF4E4; color: #825F12; border: 1px solid #EAD9AF; }
-.wcat-green { background-color: #E7F2EC; color: #225438; border: 1px solid #C6E0D0; }
-.wcat-blue { background-color: #E8EFFA; color: #1E2D5A; border: 1px solid #CFDDF4; }
-.wcat-purple { background-color: #F1ECF8; color: #4A3373; border: 1px solid #DCD3EE; }
-.wcat-pink { background-color: #FCECF0; color: #8C2D46; border: 1px solid #F2CFD8; }
-.wcat-red { background-color: #FCEAE8; color: #A8322B; border: 1px solid #F2C8C4; }
 
 /* Work Status Badges */
 .st-시작전 { background-color: #F2EFEA; color: #615D56; border: 1px solid #DED9CE; }
@@ -170,11 +153,12 @@ body {
   animation: spinSlow 0.9s linear infinite;
 }
 
-/* Research Tab (Mint Accent & Template Badges) */
-.res-tpl-수업설계 { background-color: #DFF3EF; color: #1D544C; border: 1px solid #A8DCD2; }
-.res-tpl-도서 { background-color: #FDEEE2; color: #8C4718; border: 1px solid #F2D3BA; }
-.res-area-active { background-color: #E7F6F3; border-color: #4D9E91; color: #174942; }
-.res-note-active { background-color: #EEF8F6; border-color: #4D9E91; }
+/* Research Tab (Neutral Frame + Dynamic Area Color Focus) */
+.res-tpl-badge { background-color: #F2EFEA; color: #5E5A53; border: 1px solid #E2DDD3; }
+.res-focus-input:focus,
+.res-focus-box:focus-within {
+  border-color: var(--res-accent, #1E2D5A) !important;
+}
 
 /* Free HEX Color Picker Badge Base */
 .wcat-custom {
