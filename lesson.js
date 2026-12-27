@@ -164,7 +164,7 @@ function renderLesson() {
 
   // COL 2 (40%, Full Height): 시간표 (6글자 과목명 여백 확보 + 11교시 세로 스크롤 없이 꽉 차게 배치)
   const col2 = `
-    <section class="w-full sm:w-[67%] lg:w-[40%] min-h-[540px] sm:h-full sm:min-h-[680px] lg:min-h-0 shrink-0 p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 sm:overflow-hidden min-w-0">
+    <section id="lesson-list-anchor" class="w-full sm:w-[67%] lg:w-[40%] min-h-[540px] sm:h-full sm:min-h-[680px] lg:min-h-0 shrink-0 p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 sm:overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1.5 shrink-0">
         <h2 class="text-base font-bold text-[#1E2D5A]">시간표</h2>
         <div class="flex items-center gap-1">
@@ -283,13 +283,16 @@ function renderLesson() {
         </div>
         <span class="text-[11px] font-medium text-[#8C867C] shrink-0">${esc(syncMeta.academicYear)}</span>
       </div>
-      <div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl"></div>
+      <div class="flex-1 min-h-[120px] sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl"></div>
     `;
   } else if (state.lessonRightMode === 'freePeriod') {
     col3Inner = `
       <div class="pb-2 border-b border-[#E5E0D5] flex items-center justify-between gap-2 shrink-0">
         <h2 class="text-base font-bold text-[#1E2D5A]">공강 · 면학 메모장</h2>
-        <button type="button" onclick="switchLessonToCurriculum()" class="px-2.5 py-1 rounded-lg bg-[#F6F4EE] hover:bg-[#EAE6DC] border border-[#E5E0D5] text-[11px] font-semibold text-[#1E2D5A] cursor-pointer">전체 진도표 · 성찰 보기 →</button>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="scrollToMobileList('lesson-list-anchor')" class="sm:hidden px-2 py-1 rounded-lg bg-[#F6F4EE] border border-[#E5E0D5] text-[10.5px] font-bold text-[#1E2D5A] cursor-pointer">↑ 시간표</button>
+          <button type="button" onclick="switchLessonToCurriculum()" class="px-2.5 py-1 rounded-lg bg-[#F6F4EE] hover:bg-[#EAE6DC] border border-[#E5E0D5] text-[11px] font-semibold text-[#1E2D5A] cursor-pointer">진도표 →</button>
+        </div>
       </div>
 
       ${selectedSlotEv ? `
@@ -323,7 +326,10 @@ function renderLesson() {
               ${subjects.map(subj => `<option value="${esc(subj)}" ${activeSubj === subj ? 'selected' : ''}>${esc(subj)}</option>`).join('')}
             </select>
           </div>
-          <span class="text-[11px] font-medium text-[#8C867C] shrink-0">${esc(syncMeta.academicYear)}</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-[11px] font-medium text-[#8C867C]">${esc(syncMeta.academicYear)}</span>
+            <button type="button" onclick="scrollToMobileList('lesson-list-anchor')" class="sm:hidden px-2 py-0.5 rounded-md bg-[#F6F4EE] border border-[#E5E0D5] text-[10.5px] font-bold text-[#1E2D5A] cursor-pointer">↑ 시간표</button>
+          </div>
         </div>
 
         <div id="curriculum-table-scroll" class="flex-1 min-h-0 overflow-y-auto paper-scroll bg-white border border-[#E5E0D5] rounded-xl">
@@ -402,14 +408,14 @@ function renderLesson() {
             <textarea id="sr-reflection-box"
               oninput="updateSessionReflectionField('${escJs(activeSubj)}', ${activeSession}, 'reflection', this.value)"
               placeholder="수업 흐름, 시간 배분, 다음 반·내년 수업 개선점을 기록하세요..."
-              class="flex-1 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(currentRefl.reflection || '')}</textarea>
+              class="flex-1 min-h-[110px] sm:min-h-0 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(currentRefl.reflection || '')}</textarea>
           </div>
           <div class="flex flex-col min-h-0">
             <label class="text-[11px] font-bold text-[#6B6760] mb-1 shrink-0">학생 반응 기록</label>
             <textarea id="sr-reaction-box"
               oninput="updateSessionReflectionField('${escJs(activeSubj)}', ${activeSession}, 'studentReaction', this.value)"
               placeholder="반별 학생 질문, 참여도, 어려워한 개념 및 세특 관찰 내용을 기록하세요..."
-              class="flex-1 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(currentRefl.studentReaction || '')}</textarea>
+              class="flex-1 min-h-[110px] sm:min-h-0 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(currentRefl.studentReaction || '')}</textarea>
           </div>
         </div>
       </div>
@@ -417,7 +423,7 @@ function renderLesson() {
   }
 
   const col3 = `
-    <section class="w-full lg:w-[40%] min-h-[600px] sm:h-full sm:min-h-[680px] lg:min-h-0 shrink-0 p-3 sm:p-3.5 flex flex-col gap-2.5 sm:overflow-hidden min-w-0">
+    <section id="lesson-editor-anchor" class="w-full lg:w-[40%] sm:h-full sm:min-h-[680px] lg:min-h-0 shrink-0 p-3 sm:p-3.5 flex flex-col gap-2.5 sm:overflow-hidden min-w-0">
       ${col3Inner}
     </section>
   `;
@@ -909,6 +915,7 @@ function selectCurriculumSubject(subj) {
 
   saveState();
   renderAll();
+  scrollToMobileEditor('lesson-editor-anchor');
 }
 
 function selectCurriculumSession(secNum) {
@@ -1126,6 +1133,7 @@ function handleLessonSlotClick(eventId) {
     }
   }
   renderAll();
+  scrollToMobileEditor('lesson-editor-anchor');
 }
 
 function switchLessonToCurriculum() {

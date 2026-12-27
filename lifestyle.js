@@ -610,7 +610,7 @@ function renderLifeTopRowsHtml(noteId, schema, data) {
         <textarea id="ln-field-${esc(row.key)}"
           oninput="updateLifeField('${escJs(noteId)}', '${escJs(row.key)}', this.value)"
           placeholder="${esc(row.placeholder)}"
-          class="w-full flex-1 min-h-0 resize-none text-xs leading-snug bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 py-1.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(data[row.key] || '')}</textarea>
+          class="w-full flex-1 min-h-[58px] sm:min-h-0 resize-none text-xs leading-snug bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 py-1.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(data[row.key] || '')}</textarea>
       `;
     }
 
@@ -877,7 +877,7 @@ function renderLifestyle() {
     : (isUnassignedProj ? '미배정 기록' : '전체 기록');
 
   const col3Archive = `
-    <section class="w-full sm:w-[41%] lg:w-[24%] h-[420px] sm:h-full sm:min-h-[680px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
+    <section id="life-list-anchor" class="w-full sm:w-[41%] lg:w-[24%] h-[420px] sm:h-full sm:min-h-[680px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1.5 shrink-0">
         <h2 class="text-sm font-bold text-[#1E2D5A] truncate">${esc(archiveHeading)}</h2>
         <div class="flex items-center gap-1 shrink-0">
@@ -969,7 +969,7 @@ function renderLifestyle() {
   // =========================================================================
   let col4Inner = '';
   if (!selectedNote) {
-    col4Inner = `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl"></div>`;
+    col4Inner = `<div class="flex-1 min-h-[120px] sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl"></div>`;
   } else {
     const noteTag = safeNormalizeLifeTag(selectedNote.tag);
     const schema = getLifeSchema(noteTag);
@@ -979,13 +979,21 @@ function renderLifestyle() {
     const activePhoto = notePhotos[activePhotoIdx] || null;
     const selectedDisplayImg = activePhoto ? (activePhoto.resolvedUrl || activePhoto.url) : '';
     const noteProjId = getLifeNoteProjectId(selectedNote);
+    const showPhotoOnMobile = Boolean(selectedDisplayImg || lifePhotoUploadingNoteId === selectedNote.id);
 
     col4Inner = `
-      <div class="flex-1 min-h-[660px] sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 flex flex-col gap-2 overflow-hidden">
-        <!-- TOP AREA: Left (6-Template Bar + 6 Rows) + Right Full-Height 3:4 Photo -->
-        <div class="flex items-stretch gap-2.5 shrink-0">
-          <!-- Left Block (~252px on lg, ~268px on xl) -->
-          <div class="flex-1 min-w-0 h-[252px] xl:h-[268px] flex flex-col gap-1.5">
+      <div class="flex-1 sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 flex flex-col gap-2 sm:overflow-hidden">
+        <!-- Mobile Quick Back to List Bar -->
+        <div class="flex sm:hidden items-center justify-between pb-1.5 border-b border-[#EFECE4] shrink-0">
+          <span class="text-[11px] font-bold text-[#1E2D5A]">일상 기록장</span>
+          <button type="button" onclick="scrollToMobileList('life-list-anchor')"
+            class="px-2 py-0.5 rounded-md border border-[#E5E0D5] bg-[#F6F4EE] text-[10.5px] font-bold text-[#1E2D5A] cursor-pointer">↑ 목록</button>
+        </div>
+
+        <!-- TOP AREA: Mobile vertical (Option A) / sm+ Left 6-Rows + Right Full-Height 3:4 Photo -->
+        <div class="flex flex-col sm:flex-row items-stretch gap-2.5 shrink-0">
+          <!-- Left Block (auto height on mobile, ~252px on sm/lg, ~268px on xl) -->
+          <div class="flex-1 min-w-0 sm:h-[252px] xl:h-[268px] flex flex-col gap-1.5">
             <!-- Row 0: 6-Template Bar -->
             <div class="grid grid-cols-6 gap-1 shrink-0 pb-1 border-b border-[#EFECE4]">
               ${lifeCats.map(c => {
@@ -1023,7 +1031,7 @@ function renderLifestyle() {
               class="w-full h-[30px] text-sm font-bold text-[#1E2D5A] bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2.5 focus:outline-none focus:border-[#1E2D5A] shrink-0" />
 
             <!-- Rows 3~5: Template-Specific 3-Row Block -->
-            <div class="flex-1 min-h-0 flex flex-col gap-1.5">
+            <div class="flex-1 sm:min-h-0 flex flex-col gap-1.5">
               ${renderLifeTopRowsHtml(selectedNote.id, schema, data)}
             </div>
 
@@ -1045,12 +1053,12 @@ function renderLifestyle() {
             </div>
           </div>
 
-          <!-- Right Pure 3:4 Multi-Photo Gallery Viewer (Click Lightbox / Drag-and-Drop / Ctrl+V) -->
+          <!-- Right Pure 3:4 Multi-Photo Gallery Viewer (Mobile: hidden if empty, centered below inputs when photo exists) -->
           <div id="ln-photo-dropzone"
             ondragover="handleLifePhotoDragOver(event)"
             ondragleave="handleLifePhotoDragLeave(event)"
             ondrop="handleLifePhotoDrop(event, '${escJs(selectedNote.id)}')"
-            class="h-[252px] xl:h-[268px] aspect-[3/4] shrink-0 rounded-xl overflow-hidden border border-[#E5E0D5] bg-[#FAF9F5] relative flex items-center justify-center group transition-all">
+            class="${showPhotoOnMobile ? 'flex w-[210px] max-w-full mx-auto' : 'hidden'} sm:flex sm:mx-0 sm:w-auto sm:h-[252px] xl:h-[268px] aspect-[3/4] shrink-0 rounded-xl overflow-hidden border border-[#E5E0D5] bg-[#FAF9F5] relative items-center justify-center group transition-all">
             ${selectedDisplayImg ? `
               <div onclick="openLifePhotoLightbox('${escJs(selectedNote.id)}', ${activePhotoIdx})"
                 title="클릭하여 크게 보기 (드래그/Ctrl+V로 사진 추가)"
@@ -1108,7 +1116,7 @@ function renderLifestyle() {
         </div>
 
         <!-- BOTTOM AREA: Template-Specific Percentage-Split Multi-line Sections -->
-        <div class="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden pt-1 border-t border-[#EFECE4]">
+        <div class="flex-1 sm:min-h-0 flex flex-col gap-2 sm:overflow-hidden pt-1 border-t border-[#EFECE4]">
           ${(schema.sections || []).map(sec => `
             <div style="flex: ${sec.pct} 1 0%;${sec.minH ? ` min-height: ${sec.minH}px;` : ' min-height: 0;'}" class="flex flex-col overflow-hidden">
               <div class="flex items-center justify-between mb-1 shrink-0">
@@ -1132,7 +1140,7 @@ function renderLifestyle() {
   }
 
   const col4Editor = `
-    <section class="w-full lg:w-[41%] min-h-[700px] sm:h-full sm:min-h-[680px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 flex flex-col sm:overflow-hidden min-w-0">
+    <section id="life-editor-anchor" class="w-full lg:w-[41%] sm:h-full sm:min-h-[680px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 flex flex-col sm:overflow-hidden min-w-0">
       ${col4Inner}
     </section>
   `;
@@ -2046,6 +2054,7 @@ function selectLifeNote(id) {
   state.selectedLifeNoteId = id;
   saveState();
   renderAll();
+  scrollToMobileEditor('life-editor-anchor');
 }
 
 async function pushLifeNoteUpdate(note, rerenderOnPhoto = false) {
@@ -2100,6 +2109,7 @@ async function addQuickLifeNote(e) {
   saveState(`[${tag}] 새 기록이 추가됨`);
   if (assignProjId) syncAuxStateDebounced();
   renderAll();
+  scrollToMobileEditor('life-editor-anchor');
 
   if (isLiveMode()) {
     try {

@@ -2,8 +2,9 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#FCFBF7" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="다이어리" />
@@ -57,7 +58,7 @@
           description: '다이어리',
           start_url: window.location.href,
           display: 'standalone',
-          orientation: 'landscape',
+          orientation: 'any',
           background_color: '#E6E1D8',
           theme_color: '#FCFBF7',
           icons: [
@@ -79,29 +80,29 @@
   <!-- Custom Styles -->
   <link rel="stylesheet" href="./main.css" />
 </head>
-<body class="h-screen w-screen p-1 sm:p-[6px] flex overflow-hidden select-none">
+<body class="h-[100dvh] w-screen p-1 sm:p-[6px] flex overflow-hidden select-none">
 
-  <!-- RESPONSIVE WORKSPACE CONTAINER (No hard min-width lock) -->
+  <!-- RESPONSIVE WORKSPACE CONTAINER (Mobile: top horizontal tabs / Desktop: right vertical index flags) -->
   <div class="w-full h-full flex items-stretch overflow-hidden">
-    <div class="w-full h-full flex items-stretch relative min-w-0">
+    <div class="w-full h-full flex flex-col-reverse sm:flex-row items-stretch relative min-w-0">
 
       <!-- CONTINUOUS CLEAN OFF-WHITE PAPER SPREAD -->
-      <main id="book-spread" class="paper-surface flex-1 min-w-0 h-full rounded-l-xl rounded-r-lg border border-[#D8D3C8] relative z-10 overflow-hidden flex">
+      <main id="book-spread" class="paper-surface flex-1 min-w-0 min-h-0 sm:h-full rounded-b-xl rounded-t-lg sm:rounded-l-xl sm:rounded-r-lg border border-[#D8D3C8] relative z-10 overflow-hidden flex">
         <div id="pages-root" class="flex-1 flex min-w-0 h-full overflow-hidden">
           <!-- Rendered dynamically by JS -->
         </div>
       </main>
 
-      <!-- 5 SLIM COLORED INDEX FLAGS + BOTTOM SYNC & CONNECTION UTILITY FLAGS -->
-      <aside class="flex flex-col justify-between items-start py-4 sm:py-5 z-20 shrink-0 pointer-events-none">
-        <nav id="index-tabs" class="flex flex-col gap-1 pointer-events-auto">
+      <!-- 5 SLIM COLORED INDEX FLAGS + UTILITY FLAGS (Top bar on mobile, Right side on sm+) -->
+      <aside class="index-rail flex flex-row sm:flex-col justify-between items-end sm:items-start px-1 sm:px-0 pt-0.5 sm:py-5 z-20 shrink-0 pointer-events-none gap-1.5 sm:gap-0">
+        <nav id="index-tabs" class="flex flex-row sm:flex-col gap-1 pointer-events-auto flex-1 sm:flex-none min-w-0">
           <!-- Rendered dynamically by JS -->
         </nav>
 
-        <div class="flex flex-col gap-1 pointer-events-auto">
+        <div class="flex flex-row sm:flex-col items-center gap-1 pb-1 sm:pb-0 pointer-events-auto shrink-0">
           <!-- Undo History Flag (Ctrl+Z) -->
           <button type="button" id="btn-undo-flag" onclick="performUndo()" title="실행 취소 (Ctrl+Z)"
-            class="index-flag-inactive h-7 rounded-r-md bg-[#F2EFE8] hover:bg-[#FCFBF7] border border-l-0 border-[#D8D3C8] text-[#6B6760] hover:text-[#1E2D5A] flex items-center justify-center cursor-pointer relative opacity-45">
+            class="index-flag-inactive index-util-btn h-7 rounded-md sm:rounded-l-none sm:rounded-r-md bg-[#F2EFE8] hover:bg-[#FCFBF7] border sm:border-l-0 border-[#D8D3C8] text-[#6B6760] hover:text-[#1E2D5A] flex items-center justify-center cursor-pointer relative opacity-45">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a5 5 0 015 5v2M3 10l4-4m-4 4l4 4" />
             </svg>
@@ -110,7 +111,7 @@
 
           <!-- Manual Cloud Sync Flag -->
           <button type="button" id="btn-sync-flag" onclick="manualCloudSync()" title="구글 드라이브 · 캘린더 새로고침"
-            class="index-flag-inactive h-8 rounded-r-md bg-[#F2EFE8] hover:bg-[#FCFBF7] border border-l-0 border-[#D8D3C8] text-[#5E5A53] hover:text-[#1E2D5A] flex flex-col items-center justify-center gap-0.5 cursor-pointer relative">
+            class="index-flag-inactive index-util-btn h-7 sm:h-8 rounded-md sm:rounded-l-none sm:rounded-r-md bg-[#F2EFE8] hover:bg-[#FCFBF7] border sm:border-l-0 border-[#D8D3C8] text-[#5E5A53] hover:text-[#1E2D5A] flex flex-col items-center justify-center gap-0.5 cursor-pointer relative">
             <span id="sync-status-dot" class="w-1.5 h-1.5 rounded-full bg-[#99948B]"></span>
             <svg id="sync-icon-svg" class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -119,7 +120,7 @@
 
           <!-- Connection & PWA Settings Flag -->
           <button type="button" onclick="openConnectionModal()" title="구글 드라이브·캘린더 연결 및 백업 설정"
-            class="index-flag-inactive h-7 rounded-r-md bg-[#F2EFE8] hover:bg-[#FCFBF7] border border-l-0 border-[#D8D3C8] text-[#6B6760] hover:text-[#1E2D5A] flex items-center justify-center cursor-pointer">
+            class="index-flag-inactive index-util-btn h-7 rounded-md sm:rounded-l-none sm:rounded-r-md bg-[#F2EFE8] hover:bg-[#FCFBF7] border sm:border-l-0 border-[#D8D3C8] text-[#6B6760] hover:text-[#1E2D5A] flex items-center justify-center cursor-pointer">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -151,7 +152,7 @@
   </div>
 
   <!-- TOAST -->
-  <div id="toast-container" class="fixed bottom-3 right-12 z-50 flex flex-col gap-1.5 pointer-events-none"></div>
+  <div id="toast-container" class="fixed bottom-3 right-3 sm:right-12 z-50 flex flex-col gap-1.5 pointer-events-none"></div>
 
   <!-- Core & Tab Scripts (Load order preserved) -->
   <script src="./core.js"></script>

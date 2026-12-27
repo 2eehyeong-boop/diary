@@ -1765,11 +1765,29 @@ function renderIndexTabs() {
     return `
       <button type="button" onclick="switchTab('${t.id}')"
         style="${isActive ? `--flag-accent:${t.accent};` : `background-color:${t.bg}; color:${t.text};`}"
-        class="${isActive ? 'index-flag-active text-[#1E2D5A] font-extrabold' : 'index-flag-inactive font-semibold opacity-90 hover:opacity-100'} py-3 rounded-r-lg border border-l-0 border-[#D8D3C8] flex items-center justify-center cursor-pointer select-none">
-        <span style="writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 0.14em;">${t.label}</span>
+        class="index-tab-btn ${isActive ? 'index-flag-active text-[#1E2D5A] font-extrabold' : 'index-flag-inactive font-semibold opacity-90 hover:opacity-100'} sm:py-3 rounded-t-lg sm:rounded-t-none sm:rounded-r-lg border sm:border-l-0 border-[#D8D3C8] flex items-center justify-center cursor-pointer select-none">
+        <span class="index-flag-label">${t.label}</span>
       </button>
     `;
   }).join('');
+}
+
+function scrollToMobileEditor(anchorId) {
+  if (window.innerWidth >= 640 || !anchorId) return;
+  requestAnimationFrame(() => {
+    const el = document.getElementById(anchorId);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+
+function scrollToMobileList(anchorId) {
+  const el = anchorId ? document.getElementById(anchorId) : null;
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else {
+    const root = document.querySelector('#pages-root [data-scroll-key$="-root"]');
+    if (root) root.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 }
 
 function switchTab(tabId) {

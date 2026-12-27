@@ -150,7 +150,7 @@ function renderWork() {
 
   // COL 2 (39%): 업무 실행 보드 (맨 뒤 별표 클릭 시 달력 표시) + 하단 프로젝트 메모
   const col2 = `
-    <section class="w-full sm:w-[59%] lg:w-[39%] h-[480px] sm:h-full sm:min-h-[620px] lg:min-h-0 shrink-0 p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2.5 overflow-hidden min-w-0">
+    <section id="work-list-anchor" class="w-full sm:w-[59%] lg:w-[39%] h-[480px] sm:h-full sm:min-h-[620px] lg:min-h-0 shrink-0 p-3 sm:p-3.5 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2.5 overflow-hidden min-w-0">
       <!-- 상단 상태 필터 바 -->
       <div class="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
         <div class="flex items-center gap-1.5 min-w-0">
@@ -234,7 +234,7 @@ function renderWork() {
 
   // COL 3 (34%): 상단 (좌: 미니 달력 / 우: 행정 링크) + 하단: 선택한 업무 상세 카드
   const col3 = `
-    <section class="w-full lg:w-[34%] min-h-[640px] sm:h-full sm:min-h-[640px] lg:min-h-0 shrink-0 p-3 sm:p-3.5 flex flex-col gap-2.5 sm:overflow-hidden min-w-0">
+    <section class="w-full lg:w-[34%] sm:h-full sm:min-h-[640px] lg:min-h-0 shrink-0 p-3 sm:p-3.5 flex flex-col gap-2.5 sm:overflow-hidden min-w-0">
       <!-- 상단: 좌측 미니 달력 + 우측 행정 링크 -->
       <div class="h-[205px] grid grid-cols-12 gap-2 shrink-0">
         <!-- 좌: 미니 달력 -->
@@ -281,9 +281,14 @@ function renderWork() {
 
       <!-- 하단: 선택한 업무 상세 카드 -->
       ${!selectedTask
-        ? `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl"></div>`
+        ? `<div id="work-editor-anchor" class="flex-1 min-h-[120px] sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl"></div>`
         : `
-          <div class="flex-1 min-h-[380px] sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3.5 flex flex-col space-y-2.5 overflow-hidden">
+          <div id="work-editor-anchor" class="flex-1 min-h-[400px] sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3.5 flex flex-col space-y-2.5 sm:overflow-hidden">
+            <div class="flex sm:hidden items-center justify-between pb-1.5 border-b border-[#EFECE4] shrink-0">
+              <span class="text-[11px] font-bold text-[#1E2D5A]">업무 상세</span>
+              <button type="button" onclick="scrollToMobileList('work-list-anchor')"
+                class="px-2 py-0.5 rounded-md border border-[#E5E0D5] bg-[#F6F4EE] text-[10.5px] font-bold text-[#1E2D5A] cursor-pointer">↑ 목록</button>
+            </div>
             <div class="flex items-center gap-2 shrink-0">
               <input id="wd-title" type="text" value="${esc(selectedTask.title)}"
                 oninput="updateSelectedWorkTaskField('${escJs(selectedTask.id)}', 'title', this.value, false)"
@@ -325,7 +330,7 @@ function renderWork() {
               <textarea id="wd-special"
                 oninput="updateSelectedWorkTaskField('${escJs(selectedTask.id)}', 'specialNote', this.value, false)"
                 placeholder="진행 과정의 특이사항, 협조 부서, 행정 처리 유의점을 자세히 기록하세요..."
-                class="flex-1 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(selectedTask.specialNote || '')}</textarea>
+                class="flex-1 min-h-[110px] sm:min-h-0 w-full h-full resize-none text-xs leading-relaxed bg-[#FCFBF7] border border-[#EFECE4] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A]">${esc(selectedTask.specialNote || '')}</textarea>
             </div>
 
             <div class="h-20 shrink-0 flex flex-col">
@@ -872,6 +877,7 @@ async function addQuickWorkTask(e) {
   scrollResetKeys.add('wd-next');
   saveState(category ? `[${category}]에 새 업무가 추가되었습니다` : '새 미배정 업무가 추가되었습니다');
   renderAll();
+  scrollToMobileEditor('work-editor-anchor');
 
   if (isLiveMode()) {
     try {
@@ -913,6 +919,7 @@ function selectWorkTask(id) {
   state.selectedWorkTaskId = id;
   saveState();
   renderAll();
+  scrollToMobileEditor('work-editor-anchor');
 }
 
 async function toggleWorkTaskDone(id) {

@@ -694,7 +694,7 @@ function renderResearch() {
   const archiveTitle = activeArea ? activeArea.name : (isUnassigned ? '미배정 연구' : '전체 연구');
 
   const col2 = `
-    <section class="w-full sm:w-[64%] lg:w-[23%] h-[320px] sm:h-full sm:min-h-[560px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
+    <section id="research-list-anchor" class="w-full sm:w-[64%] lg:w-[23%] h-[320px] sm:h-full sm:min-h-[560px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1.5 shrink-0">
         <div class="flex items-center gap-1.5 min-w-0">
           <h2 class="text-sm font-bold text-[#1E2D5A] truncate">${esc(archiveTitle)}</h2>
@@ -788,7 +788,7 @@ function renderResearch() {
   // =========================================================================
   let col3Inner = '';
   if (!selectedNote) {
-    col3Inner = `<div class="flex-1 bg-white border border-[#E5E0D5] rounded-xl"></div>`;
+    col3Inner = `<div class="flex-1 min-h-[120px] sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl"></div>`;
   } else {
     const noteAreaObj = getResearchNoteAreaObj(selectedNote, areaByName);
     const noteTpl = getEffectiveResearchTemplate(selectedNote, areaByName);
@@ -798,7 +798,7 @@ function renderResearch() {
     const noteTokens = computeColorTokens(getResearchAreaColor(noteAreaObj));
 
     col3Inner = `
-      <div style="--res-accent:${noteTokens.base};" class="flex-1 min-h-[760px] sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 sm:p-3.5 flex flex-col gap-2.5 overflow-hidden">
+      <div style="--res-accent:${noteTokens.base};" class="flex-1 sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 sm:p-3.5 flex flex-col gap-2.5 sm:overflow-hidden">
         <!-- Compact Header Meta Bar: Area Selector + Fixed Template Badge + Date -->
         <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#EFECE4] shrink-0">
           <div class="flex items-center gap-1.5 min-w-0">
@@ -822,17 +822,19 @@ function renderResearch() {
             `}
           </div>
 
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="flex items-center gap-1.5 shrink-0">
             <input type="date" value="${selectedNote.date || TODAY_STR}"
               onchange="updateSelectedResearchNoteMeta('${escJs(selectedNote.id)}', 'date', this.value, true)"
               class="res-focus-input text-[11px] bg-[#FCFBF7] border border-[#E5E0D5] rounded-lg px-2 py-1 text-[#4E4A43] focus:outline-none" />
+            <button type="button" onclick="scrollToMobileList('research-list-anchor')"
+              class="sm:hidden px-2 py-1 rounded-lg border border-[#E5E0D5] bg-[#F6F4EE] text-[10.5px] font-bold text-[#1E2D5A] cursor-pointer">↑ 목록</button>
           </div>
         </div>
 
         <!-- 2-COLUMN RESEARCH WORKSPACE (Left 45% : Right 55%) -->
-        <div class="flex-1 min-h-0 flex flex-col sm:flex-row gap-3 overflow-y-auto sm:overflow-hidden paper-scroll">
+        <div class="flex-1 sm:min-h-0 flex flex-col sm:flex-row gap-3 sm:overflow-hidden">
           <!-- LEFT COLUMN (45%) -->
-          <div data-scroll-key="research-left-col" class="w-full sm:w-[45%] flex flex-col gap-2 min-h-[460px] sm:min-h-0 sm:overflow-y-auto paper-scroll sm:pr-2.5 sm:border-r border-[#EFECE4]">
+          <div data-scroll-key="research-left-col" class="w-full sm:w-[45%] flex flex-col gap-2 sm:min-h-0 sm:overflow-y-auto paper-scroll sm:pr-2.5 sm:border-r border-[#EFECE4]">
             <div class="shrink-0 space-y-1">
               <label class="block text-[11px] font-bold text-[#6B6760]">${esc(schema.titleLabel)}</label>
               <input id="res-detail-title" type="text" value="${esc(selectedNote.title)}"
@@ -847,7 +849,7 @@ function renderResearch() {
           </div>
 
           <!-- RIGHT COLUMN (55%) -->
-          <div class="w-full sm:w-[55%] flex flex-col gap-2 min-h-[540px] sm:min-h-0 sm:overflow-hidden">
+          <div class="w-full sm:w-[55%] flex flex-col gap-2 sm:min-h-0 sm:overflow-hidden">
             ${renderResearchFieldListHtml(selectedNote, schema.rightFields, data, noteTokens)}
           </div>
         </div>
@@ -867,7 +869,7 @@ function renderResearch() {
   }
 
   const col3 = `
-    <section class="w-full lg:w-[64%] min-h-[780px] sm:h-full sm:min-h-[740px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 flex flex-col sm:overflow-hidden min-w-0">
+    <section id="research-editor-anchor" class="w-full lg:w-[64%] sm:h-full sm:min-h-[740px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 flex flex-col sm:overflow-hidden min-w-0">
       ${col3Inner}
     </section>
   `;
@@ -1373,6 +1375,7 @@ function selectResearchNote(id) {
   state.selectedResearchNoteId = id;
   saveState();
   renderAll();
+  scrollToMobileEditor('research-editor-anchor');
 }
 
 async function pushResearchNoteUpdate(note) {
@@ -1434,6 +1437,7 @@ async function addQuickResearchNote(e) {
   state.selectedResearchNoteId = newNote.id;
   saveState(areaName ? `[${areaName}] 새 연구 노트가 추가됨` : `[${template}] 새 연구 노트가 추가됨`);
   renderAll();
+  scrollToMobileEditor('research-editor-anchor');
 
   if (isLiveMode()) {
     try {
