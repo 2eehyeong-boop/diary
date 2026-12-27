@@ -185,7 +185,7 @@ input[type="color"].diary-color-input::-webkit-color-swatch {
 .life-archive-grid {
   display: grid;
   gap: 0.375rem;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
 }
 @media (min-width: 1024px) {
   .life-archive-grid {

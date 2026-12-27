@@ -597,7 +597,7 @@ function renderResearch() {
   // COL 1 (13%): 연구 영역 목록 (영역당 1개 고정 템플릿 · 드래그 순서 변경)
   // =========================================================================
   const col1 = `
-    <section class="w-full md:w-[34%] lg:w-[13%] h-[220px] md:h-[250px] lg:h-full shrink-0 p-2.5 sm:p-3 border-b md:border-r lg:border-b-0 border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
+    <section class="w-full sm:w-[36%] lg:w-[13%] h-[240px] sm:h-full sm:min-h-[560px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b sm:border-r lg:border-b-0 border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1 shrink-0">
         <h2 class="text-sm font-bold text-[#1E2D5A] truncate">연구 영역</h2>
         <button type="button" onclick="toggleResearchAreaAddForm()"
@@ -694,7 +694,7 @@ function renderResearch() {
   const archiveTitle = activeArea ? activeArea.name : (isUnassigned ? '미배정 연구' : '전체 연구');
 
   const col2 = `
-    <section class="w-full md:w-[66%] lg:w-[23%] h-[260px] md:h-[250px] lg:h-full shrink-0 p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
+    <section class="w-full sm:w-[64%] lg:w-[23%] h-[320px] sm:h-full sm:min-h-[560px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1.5 shrink-0">
         <div class="flex items-center gap-1.5 min-w-0">
           <h2 class="text-sm font-bold text-[#1E2D5A] truncate">${esc(archiveTitle)}</h2>
@@ -798,7 +798,7 @@ function renderResearch() {
     const noteTokens = computeColorTokens(getResearchAreaColor(noteAreaObj));
 
     col3Inner = `
-      <div style="--res-accent:${noteTokens.base};" class="flex-1 min-h-[560px] md:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 sm:p-3.5 flex flex-col gap-2.5 overflow-hidden">
+      <div style="--res-accent:${noteTokens.base};" class="flex-1 min-h-[760px] sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 sm:p-3.5 flex flex-col gap-2.5 overflow-hidden">
         <!-- Compact Header Meta Bar: Area Selector + Fixed Template Badge + Date -->
         <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#EFECE4] shrink-0">
           <div class="flex items-center gap-1.5 min-w-0">
@@ -830,9 +830,9 @@ function renderResearch() {
         </div>
 
         <!-- 2-COLUMN RESEARCH WORKSPACE (Left 45% : Right 55%) -->
-        <div class="flex-1 min-h-0 flex flex-col md:flex-row gap-3 overflow-y-auto md:overflow-hidden paper-scroll">
+        <div class="flex-1 min-h-0 flex flex-col sm:flex-row gap-3 overflow-y-auto sm:overflow-hidden paper-scroll">
           <!-- LEFT COLUMN (45%) -->
-          <div data-scroll-key="research-left-col" class="w-full md:w-[45%] flex flex-col gap-2 min-h-[360px] md:min-h-0 md:overflow-y-auto paper-scroll md:pr-2.5 md:border-r border-[#EFECE4]">
+          <div data-scroll-key="research-left-col" class="w-full sm:w-[45%] flex flex-col gap-2 min-h-[460px] sm:min-h-0 sm:overflow-y-auto paper-scroll sm:pr-2.5 sm:border-r border-[#EFECE4]">
             <div class="shrink-0 space-y-1">
               <label class="block text-[11px] font-bold text-[#6B6760]">${esc(schema.titleLabel)}</label>
               <input id="res-detail-title" type="text" value="${esc(selectedNote.title)}"
@@ -847,7 +847,7 @@ function renderResearch() {
           </div>
 
           <!-- RIGHT COLUMN (55%) -->
-          <div class="w-full md:w-[55%] flex flex-col gap-2 min-h-[440px] md:min-h-0 md:overflow-hidden">
+          <div class="w-full sm:w-[55%] flex flex-col gap-2 min-h-[540px] sm:min-h-0 sm:overflow-hidden">
             ${renderResearchFieldListHtml(selectedNote, schema.rightFields, data, noteTokens)}
           </div>
         </div>
@@ -867,13 +867,13 @@ function renderResearch() {
   }
 
   const col3 = `
-    <section class="w-full lg:w-[64%] min-h-[640px] md:h-[calc(100%-250px)] md:min-h-[560px] lg:h-full lg:min-h-0 shrink-0 p-2.5 sm:p-3 flex flex-col md:overflow-hidden min-w-0">
+    <section class="w-full lg:w-[64%] min-h-[780px] sm:h-full sm:min-h-[740px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 flex flex-col sm:overflow-hidden min-w-0">
       ${col3Inner}
     </section>
   `;
 
   return `
-    <div data-scroll-key="research-root" class="flex-1 flex flex-col md:flex-row md:flex-wrap lg:flex-nowrap content-start lg:content-stretch min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
+    <div data-scroll-key="research-root" class="flex-1 flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap content-start lg:content-stretch min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
       ${col1}${col2}${col3}
     </div>
   `;

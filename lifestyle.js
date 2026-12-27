@@ -41,7 +41,7 @@ const LIFE_SCHEMAS = {
       { type: 'textarea', key: '오늘의 이야기', label: '오늘의 이야기', placeholder: '오늘의 핵심 이야기를 2줄로 요약...' },
     ],
     sections: [
-      { key: '자유기록', label: '자유기록', pct: 100, placeholder: '오늘의 일상, 감정, 기억하고 싶은 순간을 자유롭게 기록하세요...' },
+      { key: '자유기록', label: '자유기록', pct: 100, minH: 180, placeholder: '오늘의 일상, 감정, 기억하고 싶은 순간을 자유롭게 기록하세요...' },
     ],
     primarySection: '자유기록',
     summaryKey: '장소',
@@ -52,8 +52,8 @@ const LIFE_SCHEMAS = {
       { type: 'textarea', key: '핵심 요약', label: '핵심 요약', placeholder: '책의 핵심 주제를 2줄로 요약...' },
     ],
     sections: [
-      { key: '목차', label: '목차', pct: 50, placeholder: '주요 목차와 장별 핵심 내용을 정리하세요...' },
-      { key: '독서감상', label: '독서감상', pct: 50, placeholder: '인상 깊은 문장과 독서 감상을 기록하세요...' },
+      { key: '목차', label: '목차', pct: 50, minH: 100, placeholder: '주요 목차와 장별 핵심 내용을 정리하세요...' },
+      { key: '독서감상', label: '독서감상', pct: 50, minH: 100, placeholder: '인상 깊은 문장과 독서 감상을 기록하세요...' },
     ],
     primarySection: '독서감상',
     summaryKey: '별점',
@@ -64,8 +64,8 @@ const LIFE_SCHEMAS = {
       { type: 'textarea', key: '동선', label: '동선', placeholder: '주요 이동 동선 · 방문지...' },
     ],
     sections: [
-      { key: '여행 준비', label: '여행 준비', pct: 30, placeholder: '숙소, 교통, 준비물, 예약 정보...' },
-      { key: '여행 기록', label: '여행 기록', pct: 70, placeholder: '일정별 기록, 좋았던 공간, 음식, 다음 여행 팁...' },
+      { key: '여행 준비', label: '여행 준비', pct: 30, minH: 90, placeholder: '숙소, 교통, 준비물, 예약 정보...' },
+      { key: '여행 기록', label: '여행 기록', pct: 70, minH: 140, placeholder: '일정별 기록, 좋았던 공간, 음식, 다음 여행 팁...' },
     ],
     primarySection: '여행 기록',
     summaryKey: '여행지',
@@ -77,8 +77,8 @@ const LIFE_SCHEMAS = {
       { type: 'input', key: '한 줄 평', label: '한 줄 평', placeholder: '한 줄 평 입력...' },
     ],
     sections: [
-      { key: '가장 인상적인 장면', label: '가장 인상적인 장면', pct: 20, placeholder: '기억에 남은 장면, 대사, 트랙...' },
-      { key: '전체적인 감상평', label: '전체적인 감상평', pct: 80, placeholder: '작품 전체에 대한 감상평을 자유롭게 기록하세요...' },
+      { key: '가장 인상적인 장면', label: '가장 인상적인 장면', pct: 20, minH: 82, placeholder: '기억에 남은 장면, 대사, 트랙...' },
+      { key: '전체적인 감상평', label: '전체적인 감상평', pct: 80, minH: 140, placeholder: '작품 전체에 대한 감상평을 자유롭게 기록하세요...' },
     ],
     primarySection: '전체적인 감상평',
     summaryKey: '장르',
@@ -89,8 +89,8 @@ const LIFE_SCHEMAS = {
       { type: 'textarea', key: '구매처', label: '구매처', placeholder: '구매처 · 옵션 · 링크 등...' },
     ],
     sections: [
-      { key: '구매 이유', label: '구매 이유', pct: 60, placeholder: '구매 계기, 비교한 대안, 선택한 이유...' },
-      { key: '사용후기', label: '사용후기', pct: 40, placeholder: '실제 사용해 본 장단점과 재구매 의사...' },
+      { key: '구매 이유', label: '구매 이유', pct: 60, minH: 110, placeholder: '구매 계기, 비교한 대안, 선택한 이유...' },
+      { key: '사용후기', label: '사용후기', pct: 40, minH: 90, placeholder: '실제 사용해 본 장단점과 재구매 의사...' },
     ],
     primarySection: '사용후기',
     summaryKey: '금액',
@@ -684,7 +684,7 @@ function renderLifestyle() {
   // COL 1 (22%): 주간 목표 / 주간 루틴 / 하루 기록(일~토 전체 확장)
   // =========================================================================
   const col1 = `
-    <section class="w-full md:w-[36%] lg:w-[22%] md:h-[46%] md:min-h-[340px] lg:h-full lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b md:border-r lg:border-b-0 border-[#E5E0D5] flex flex-col gap-2 md:overflow-hidden min-w-0">
+    <section class="w-full sm:w-[37%] lg:w-[22%] min-h-[620px] sm:h-full sm:min-h-[680px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b sm:border-r lg:border-b-0 border-[#E5E0D5] flex flex-col gap-2 sm:overflow-hidden min-w-0">
       <!-- 1. 주간 목표 + 주간 결산 -->
       <div class="bg-white border border-[#E5E0D5] rounded-xl p-2 space-y-1.5 shrink-0">
         <div class="flex items-center justify-between">
@@ -761,7 +761,7 @@ function renderLifestyle() {
       </div>
 
       <!-- 3. 하루 기록 (일~토 세로 전체 확장 · 주간 결산 시 회고 연동) -->
-      <div class="flex-1 min-h-[240px] md:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-col gap-1 overflow-hidden">
+      <div class="flex-1 min-h-[300px] sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-2 flex flex-col gap-1 overflow-hidden">
         <div class="flex items-center justify-between shrink-0">
           <h3 class="text-xs font-bold text-[#1E2D5A]">하루 기록</h3>
           <span class="text-[9.5px] text-[#99948B]">결산 시 회고 연동</span>
@@ -797,7 +797,7 @@ function renderLifestyle() {
   // COL 2 (13%): 일상 프로젝트 목록 (완료 영역 없음 · 무한 추가 · 드래그 순서 변경)
   // =========================================================================
   const col2Projects = `
-    <section class="w-full md:w-[20%] lg:w-[13%] h-[210px] md:h-[46%] md:min-h-[340px] lg:h-full lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b md:border-r lg:border-b-0 border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
+    <section class="w-full sm:w-[22%] lg:w-[13%] h-[240px] sm:h-full sm:min-h-[680px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b sm:border-r lg:border-b-0 border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1 shrink-0">
         <h2 class="text-sm font-bold text-[#1E2D5A] truncate">프로젝트</h2>
         <button type="button" onclick="toggleLifeProjectAddForm()"
@@ -877,7 +877,7 @@ function renderLifestyle() {
     : (isUnassignedProj ? '미배정 기록' : '전체 기록');
 
   const col3Archive = `
-    <section class="w-full md:w-[44%] lg:w-[24%] h-[320px] md:h-[46%] md:min-h-[340px] lg:h-full lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
+    <section class="w-full sm:w-[41%] lg:w-[24%] h-[420px] sm:h-full sm:min-h-[680px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 border-b lg:border-b-0 lg:border-r border-[#E5E0D5] flex flex-col gap-2 overflow-hidden min-w-0">
       <div class="pb-1.5 border-b border-[#E5E0D5] flex items-center justify-between gap-1.5 shrink-0">
         <h2 class="text-sm font-bold text-[#1E2D5A] truncate">${esc(archiveHeading)}</h2>
         <div class="flex items-center gap-1 shrink-0">
@@ -981,7 +981,7 @@ function renderLifestyle() {
     const noteProjId = getLifeNoteProjectId(selectedNote);
 
     col4Inner = `
-      <div class="flex-1 min-h-[480px] md:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 flex flex-col gap-2 overflow-hidden">
+      <div class="flex-1 min-h-[660px] sm:min-h-0 bg-white border border-[#E5E0D5] rounded-xl p-3 flex flex-col gap-2 overflow-hidden">
         <!-- TOP AREA: Left (6-Template Bar + 6 Rows) + Right Full-Height 3:4 Photo -->
         <div class="flex items-stretch gap-2.5 shrink-0">
           <!-- Left Block (~252px on lg, ~268px on xl) -->
@@ -1132,13 +1132,13 @@ function renderLifestyle() {
   }
 
   const col4Editor = `
-    <section class="w-full lg:w-[41%] min-h-[540px] md:h-[54%] md:min-h-[460px] lg:h-full lg:min-h-0 shrink-0 p-2.5 sm:p-3 flex flex-col md:overflow-hidden min-w-0">
+    <section class="w-full lg:w-[41%] min-h-[700px] sm:h-full sm:min-h-[680px] lg:min-h-0 shrink-0 p-2.5 sm:p-3 flex flex-col sm:overflow-hidden min-w-0">
       ${col4Inner}
     </section>
   `;
 
   return `
-    <div data-scroll-key="life-root" class="flex-1 flex flex-col md:flex-row md:flex-wrap lg:flex-nowrap content-start lg:content-stretch min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
+    <div data-scroll-key="life-root" class="flex-1 flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap content-start lg:content-stretch min-w-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
       ${col1}${col2Projects}${col3Archive}${col4Editor}
     </div>
   `;

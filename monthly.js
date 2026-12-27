@@ -92,7 +92,7 @@ function renderMonthlySeamless() {
 
   const weekdayLabels = ['일', '월', '화', '수', '목', '금', '토'];
   const dockedPanel = `
-    <aside class="w-full lg:w-[25%] min-h-[420px] lg:min-h-0 lg:h-full shrink-0 bg-white border border-[#E5E0D5] rounded-xl p-3 flex flex-col space-y-2.5 overflow-hidden">
+    <aside class="w-full lg:w-[25%] h-full min-h-[560px] lg:min-h-0 shrink-0 bg-white border border-[#E5E0D5] rounded-xl p-3 flex flex-col space-y-2.5 overflow-hidden">
       <div class="flex items-center justify-between pb-2 border-b border-[#E5E0D5] shrink-0">
         <div class="min-w-0">
           <div class="text-[10.5px] text-[#6B6760] font-medium">선택 날짜 일정 관리</div>
@@ -253,9 +253,9 @@ function renderMonthlySeamless() {
   `;
 
   return `
-    <div data-scroll-key="monthly-root" class="flex-1 flex flex-col lg:flex-row gap-3 min-h-0 overflow-y-auto lg:overflow-hidden paper-scroll">
+    <div data-scroll-key="monthly-root" class="flex-1 flex flex-col lg:flex-row gap-3 min-h-0 h-full overflow-y-auto lg:overflow-hidden paper-scroll">
       <!-- LEFT 75%: Monthly Calendar -->
-      <div class="w-full lg:w-[75%] min-h-[480px] lg:min-h-0 flex flex-col min-w-0">
+      <div class="w-full lg:w-[75%] h-full min-h-[600px] lg:min-h-0 shrink-0 lg:shrink flex flex-col min-w-0">
         <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-[#E5E0D5] shrink-0">
           <div class="flex items-center gap-2 sm:gap-3">
             <h2 class="text-xl font-bold text-[#1E2D5A] tracking-tight">${year}년 ${month + 1}월</h2>
