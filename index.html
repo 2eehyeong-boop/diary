@@ -133,8 +133,8 @@
   </div>
 
   <!-- REUSABLE CLEAN MODAL (Category Manager / Subject Color / Link Editor / Connection Setup) -->
-  <div id="modal-backdrop" onclick="if (event.target === this) closeModal()" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#2C2B28]/35 backdrop-blur-[2px] p-4">
-    <div class="bg-[#FCFBF8] border border-[#D8D3C8] rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden select-text">
+  <div id="modal-backdrop" onclick="if (event.target === this) closeModal()" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#2C2B28]/35 backdrop-blur-[2px] p-2.5 sm:p-4">
+    <div id="modal-dialog" class="modal-size-default bg-[#FCFBF8] border border-[#D8D3C8] rounded-xl shadow-2xl w-full max-h-[92vh] flex flex-col overflow-hidden select-text transition-[max-width] duration-150">
       <div class="px-5 py-3.5 border-b border-[#E5E0D5] bg-[#F6F4EE] flex items-center justify-between">
         <div class="min-w-0 pr-2">
           <div id="modal-subtitle" class="text-[11px] font-medium text-[#6B6760]"></div>

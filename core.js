@@ -2043,9 +2043,9 @@ function openLinkMemoModal(scope, linkId) {
   document.getElementById('modal-title').textContent = lnk.name || '메모';
 
   document.getElementById('modal-body').innerHTML = `
-    <textarea id="lnk-view-memo" rows="12"
+    <textarea id="lnk-view-memo" rows="18"
       placeholder="자주 참고할 내용, 코드, 절차, 연락처 등을 자유롭게 기록하세요..."
-      class="w-full min-h-[260px] resize-y text-xs leading-relaxed bg-white border border-[#E5E0D5] rounded-lg p-3 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A] paper-scroll">${esc(lnk.memo || '')}</textarea>
+      class="w-full min-h-[58vh] sm:min-h-[62vh] resize-y text-xs leading-relaxed bg-white border border-[#E5E0D5] rounded-lg p-3.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A] paper-scroll">${esc(lnk.memo || '')}</textarea>
   `;
 
   document.getElementById('modal-footer').innerHTML = `
@@ -2059,7 +2059,7 @@ function openLinkMemoModal(scope, linkId) {
     </div>
   `;
 
-  showModal();
+  showModal('memo');
   setTimeout(() => document.getElementById('lnk-view-memo')?.focus(), 40);
 }
 
@@ -2138,8 +2138,8 @@ function openLinkPhotoLightbox(scope, linkId, startIdx = 0) {
     document.getElementById('modal-subtitle').textContent = `${scopeLabel} · 사진 ${curIdx + 1} / ${photos.length}`;
     document.getElementById('modal-title').textContent = lnk.name || '첨부 사진';
     document.getElementById('modal-body').innerHTML = `
-      <div class="relative flex items-center justify-center bg-[#F2EFE8] rounded-xl overflow-hidden min-h-[280px] max-h-[60vh]">
-        <img src="${esc(src)}" alt="${esc(lnk.name)}" class="max-h-[60vh] max-w-full object-contain" />
+      <div class="relative flex items-center justify-center bg-[#F2EFE8] rounded-xl overflow-hidden min-h-[320px] max-h-[68vh]">
+        <img src="${esc(src)}" alt="${esc(lnk.name)}" class="max-h-[68vh] max-w-full object-contain" />
         ${photos.length > 1 ? `
           <button type="button" onclick="window._lnkLbStep(-1)" class="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white text-base font-bold flex items-center justify-center cursor-pointer">‹</button>
           <button type="button" onclick="window._lnkLbStep(1)" class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white text-base font-bold flex items-center justify-center cursor-pointer">›</button>
@@ -2175,7 +2175,7 @@ function openLinkPhotoLightbox(scope, linkId, startIdx = 0) {
   };
 
   renderLightbox();
-  showModal();
+  showModal('photo');
 }
 
 function captureLinkModalInputs() {
@@ -2205,6 +2205,7 @@ function renderLinkModalBody() {
     { id: 'photo', label: '사진' },
   ];
 
+  setModalSize(type === 'memo' ? 'memo-edit' : type === 'photo' ? 'photo-edit' : 'default');
   document.getElementById('modal-subtitle').textContent = '링크 · 메모 · 사진 중 하나를 선택하세요 (클릭: 열기 / 꾹 누르기·우클릭: 편집)';
   document.getElementById('modal-title').textContent = linkId ? `${scopeLabel} 수정` : `새 ${scopeLabel} 추가`;
 
@@ -2222,9 +2223,9 @@ function renderLinkModalBody() {
     typeFieldsHtml = `
       <div>
         <label class="block text-[11px] font-bold text-[#6B6760] mb-1">메모 내용 (클릭 시 팝업으로 열립니다)</label>
-        <textarea id="lnk-modal-memo" rows="8"
+        <textarea id="lnk-modal-memo" rows="13"
           placeholder="자주 확인하는 학교 코드, 비밀번호, 업무 절차, 수업 안내 문구 등을 적어두세요..."
-          class="w-full min-h-[180px] resize-y text-xs leading-relaxed bg-white border border-[#E5E0D5] rounded-lg p-2.5 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A] paper-scroll">${esc(memo)}</textarea>
+          class="w-full min-h-[38vh] sm:min-h-[42vh] resize-y text-xs leading-relaxed bg-white border border-[#E5E0D5] rounded-lg p-3 text-[#2C2B28] focus:outline-none focus:border-[#1E2D5A] paper-scroll">${esc(memo)}</textarea>
       </div>
     `;
   } else {
@@ -2335,7 +2336,8 @@ function openLinkModal(scope, linkId) {
     uploading: false,
   };
   renderLinkModalBody();
-  showModal();
+  const initSize = linkModalDraft.type === 'memo' ? 'memo-edit' : linkModalDraft.type === 'photo' ? 'photo-edit' : 'default';
+  showModal(initSize);
   setTimeout(() => document.getElementById('lnk-modal-name')?.focus(), 40);
 }
 
@@ -2967,7 +2969,18 @@ async function triggerPwaInstall() {
   closeModal();
 }
 
-function showModal() {
+const MODAL_SIZE_CLASSES = ['modal-size-default', 'modal-size-photo', 'modal-size-photo-edit', 'modal-size-memo', 'modal-size-memo-edit'];
+
+function setModalSize(size = 'default') {
+  const dlg = document.getElementById('modal-dialog');
+  if (!dlg) return;
+  MODAL_SIZE_CLASSES.forEach(c => dlg.classList.remove(c));
+  const targetCls = `modal-size-${size}`;
+  dlg.classList.add(MODAL_SIZE_CLASSES.includes(targetCls) ? targetCls : 'modal-size-default');
+}
+
+function showModal(size = 'default') {
+  setModalSize(size);
   const m = document.getElementById('modal-backdrop');
   if (!m) return;
   m.classList.remove('hidden');

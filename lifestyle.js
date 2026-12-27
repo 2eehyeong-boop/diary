@@ -2500,8 +2500,8 @@ function openLifePhotoLightbox(noteId, startIdx = 0) {
     document.getElementById('modal-subtitle').textContent = `${note.date || ''} · 사진 ${curIdx + 1} / ${photos.length}`;
     document.getElementById('modal-title').textContent = note.title || '첨부 사진';
     document.getElementById('modal-body').innerHTML = `
-      <div class="relative flex items-center justify-center bg-[#F2EFE8] rounded-xl overflow-hidden min-h-[280px] max-h-[60vh]">
-        <img src="${esc(src)}" alt="${esc(note.title)}" class="max-h-[60vh] max-w-full object-contain" />
+      <div class="relative flex items-center justify-center bg-[#F2EFE8] rounded-xl overflow-hidden min-h-[320px] max-h-[68vh]">
+        <img src="${esc(src)}" alt="${esc(note.title)}" class="max-h-[68vh] max-w-full object-contain" />
         ${photos.length > 1 ? `
           <button type="button" onclick="window._lbStep(-1)" class="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white text-base font-bold flex items-center justify-center cursor-pointer">‹</button>
           <button type="button" onclick="window._lbStep(1)" class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white text-base font-bold flex items-center justify-center cursor-pointer">›</button>
@@ -2541,7 +2541,7 @@ function openLifePhotoLightbox(noteId, startIdx = 0) {
   };
 
   renderLightbox();
-  showModal();
+  showModal('photo');
 }
 
 function compressLifePhotoFile(file, maxDim = 1280, quality = 0.82) {
